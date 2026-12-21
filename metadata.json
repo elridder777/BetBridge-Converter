@@ -1,0 +1,6 @@
+{
+  "name": "BetBridge",
+  "description": "All-in-one sports betting code converter, slip analyser, and AI prediction platform for Nigeria, Ghana, Kenya, and international markets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
