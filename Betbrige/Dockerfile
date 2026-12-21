@@ -1,13 +1,12 @@
 FROM php:8.3-fpm-alpine
 
 RUN apk add --no-cache \
-    postgresql-dev \
     libzip-dev \
     icu-dev \
     oniguruma-dev \
     linux-headers \
     $PHPIZE_DEPS \
-    && docker-php-ext-install pdo_pgsql pgsql intl zip opcache bcmath pcntl \
+    && docker-php-ext-install pdo_mysql mysqli intl zip opcache bcmath pcntl \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && apk del $PHPIZE_DEPS

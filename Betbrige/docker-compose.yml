@@ -9,8 +9,10 @@ services:
     volumes:
       - .:/var/www/html
     depends_on:
-      - postgres
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   nginx:
     image: nginx:1.27-alpine
@@ -35,22 +37,31 @@ services:
     volumes:
       - .:/var/www/html
     depends_on:
-      - postgres
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
-  postgres:
-    image: postgres:16-alpine
-    container_name: betbrige_postgres
+  mysql:
+    image: mysql:8.0
+    container_name: betbrige_mysql
     restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-authentication-plugin=mysql_native_password
     environment:
-      POSTGRES_DB: betbridge
-      POSTGRES_USER: betbridge_app
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-CHANGE_ME_STRONG_DB_PASSWORD}
+      MYSQL_DATABASE: betbridge
+      MYSQL_USER: betbridge_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:-CHANGE_ME_STRONG_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-CHANGE_ME_STRONG_ROOT_PASSWORD}
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./database/schema/postgresql_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - mysqldata:/var/lib/mysql
+      - ./database/schema/mysql_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-CHANGE_ME_STRONG_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -62,5 +73,5 @@ services:
       - redisdata:/data
 
 volumes:
-  pgdata:
+  mysqldata:
   redisdata:

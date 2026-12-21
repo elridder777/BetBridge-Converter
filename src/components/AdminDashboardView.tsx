@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Coffee,
   Copy,
   Database,
   Download,
@@ -36,15 +37,17 @@ import {
   type JobStatus,
 } from '../data/adminData';
 import { AD_SLOT_META } from './AdBookingModal';
+import { AdminSupportSettings } from './AdminSupportSettings';
 import { BOOKMAKER_MAP } from '../data/mockData';
 import { BookmakerMark } from './BookmakerBadge';
-import type { AdSlotId, CustomAdPlacement, PlanTier } from '../types';
+import type { AdSlotId, ConversionStats, CustomAdPlacement, PlanTier, StoredConvertedCode, SupportConfig } from '../types';
 
 type AdminTab =
   | 'overview'
   | 'bookmakers'
   | 'users'
   | 'ads'
+  | 'support'
   | 'jobs'
   | 'ocr'
   | 'security'
@@ -55,6 +58,11 @@ interface AdminDashboardViewProps {
   onBookAdSlot: (slotId: AdSlotId) => void;
   onClearAdPlacement: (slotId: AdSlotId) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
+  convertedCodes: StoredConvertedCode[];
+  conversionStats: ConversionStats;
+  supportConfig: SupportConfig;
+  onSaveSupportConfig: (next: SupportConfig) => void;
+  onResetSupportConfig: () => void;
 }
 
 const ADMIN_TABS: Array<{ id: AdminTab; label: string; icon: typeof Activity }> = [
@@ -62,6 +70,7 @@ const ADMIN_TABS: Array<{ id: AdminTab; label: string; icon: typeof Activity }> 
   { id: 'bookmakers', label: 'Bookmakers', icon: SlidersHorizontal },
   { id: 'users', label: 'Users & Quotas', icon: Users },
   { id: 'ads', label: 'Ads & Sponsors', icon: Megaphone },
+  { id: 'support', label: 'Support & Coffee', icon: Coffee },
   { id: 'jobs', label: 'Jobs & Queues', icon: RefreshCw },
   { id: 'ocr', label: 'OCR Review', icon: ScanText },
   { id: 'security', label: 'Audit & Security', icon: ShieldCheck },
@@ -73,6 +82,11 @@ export function AdminDashboardView({
   onBookAdSlot,
   onClearAdPlacement,
   onNotify,
+  convertedCodes,
+  conversionStats,
+  supportConfig,
+  onSaveSupportConfig,
+  onResetSupportConfig,
 }: AdminDashboardViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [bookmakers, setBookmakers] = useState<AdminBookmakerConfig[]>(INITIAL_ADMIN_BOOKMAKERS);
@@ -95,8 +109,9 @@ export function AdminDashboardView({
     const openCircuits = bookmakers.filter((b) => b.circuitState === 'OPEN').length;
     const totalQueueDepth = bookmakers.reduce((acc, b) => acc + b.queueDepth, 0);
     const pendingOcr = ocrRecords.filter((o) => o.status === 'PENDING_REVIEW').length;
-    const bookedSlots = Object.keys(adPlacements).length;
-    const totalSlots = (Object.keys(AD_SLOT_META) as AdSlotId[]).length;
+    const validSlotIds = Object.keys(AD_SLOT_META) as AdSlotId[];
+    const bookedSlots = validSlotIds.filter((id) => Boolean(adPlacements[id])).length;
+    const totalSlots = validSlotIds.length;
     const avgLatency = Math.round(
       bookmakers.reduce((acc, b) => acc + b.p95LatencyMs, 0) / Math.max(bookmakers.length, 1)
     );
@@ -235,19 +250,16 @@ export function AdminDashboardView({
   const handleCopySchema = () => {
     navigator.clipboard?.writeText(SCHEMA_DDL_PREVIEW).catch(() => {});
     setCopiedSchema(true);
-    onNotify('DDL Copied', 'PostgreSQL schema excerpt copied to clipboard.', 'emerald');
+    onNotify('DDL Copied', 'MySQL 8.0 schema excerpt copied to clipboard.', 'emerald');
     window.setTimeout(() => setCopiedSchema(false), 1600);
   };
 
   const handleDownloadSchema = () => {
-    const blob = new Blob([SCHEMA_DDL_PREVIEW], { type: 'application/sql;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = 'betbridge_postgresql_schema.sql';
+    a.href = '/betbridge_phpmyadmin.sql';
+    a.download = 'betbridge_phpmyadmin.sql';
     a.click();
-    URL.revokeObjectURL(url);
-    onNotify('Schema Downloaded', 'Full 27-table SQL file is also in /Betbrige/database/schema/.', 'sky');
+    onNotify('phpMyAdmin SQL Downloaded', 'Ready to import directly via phpMyAdmin → Import.', 'emerald');
   };
 
   const maxVol = Math.max(...HOURLY_CONVERSION_VOLUME.map((h) => h.count), 1);
@@ -264,7 +276,7 @@ export function AdminDashboardView({
             Admin Dashboard
           </h1>
           <p className="text-[14px] text-[#94A6AE] max-w-2xl">
-            Manage bookmaker routing capabilities, circuit breakers, user quotas, ad sponsor slots, OCR reviews, audit logs, and the Laravel 11 / PostgreSQL backend package.
+            Manage bookmaker routing capabilities, circuit breakers, user quotas, ad sponsor slots, OCR reviews, audit logs, and the Laravel 11 / MySQL backend package.
           </p>
         </div>
 
@@ -285,7 +297,7 @@ export function AdminDashboardView({
       <div
         role="tablist"
         aria-label="Admin Dashboard Sections"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#1B262B]"
+        className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[#1B262B]"
       >
         {ADMIN_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -300,7 +312,7 @@ export function AdminDashboardView({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative inline-flex items-center gap-2 px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors rounded-t-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+              className={`relative inline-flex items-center gap-1.5 px-3 py-2.5 text-[12.5px] font-medium whitespace-nowrap shrink-0 transition-colors rounded-t-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
                 active
                   ? 'text-[#EFF4F6] bg-[#101619] border border-b-0 border-[#1B262B]'
                   : 'text-[#94A6AE] hover:text-[#EFF4F6] border border-transparent'
@@ -324,8 +336,8 @@ export function AdminDashboardView({
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { label: 'Conversions (24h)', value: stats.total24h.toLocaleString(), meta: '+14.2% vs yesterday', accent: 'text-[#EFF4F6]' },
-              { label: 'Avg P95 Latency', value: `${stats.avgLatency} ms`, meta: 'Redis SWR cache hit 82%', accent: 'text-[#22D3EE]' },
+              { label: 'Total Codes Converted', value: conversionStats.totalConvertedCodes.toLocaleString(), meta: `+${conversionStats.convertedToday.toLocaleString()} today`, accent: 'text-[#22D3EE]' },
+              { label: 'Total Matched Legs', value: conversionStats.totalMatchedLegs.toLocaleString(), meta: `${convertedCodes.length} stored in recent log`, accent: 'text-[#EFF4F6]' },
               { label: 'Queue Backlog', value: `${stats.totalQueueDepth} jobs`, meta: `${stats.openCircuits} open breaker`, accent: stats.openCircuits > 0 ? 'text-amber-300' : 'text-[#EFF4F6]' },
               { label: 'Pending OCR Review', value: `${stats.pendingOcr}`, meta: 'Signed S3 URLs (15m TTL)', accent: stats.pendingOcr > 0 ? 'text-[#22D3EE]' : 'text-[#EFF4F6]' },
             ].map((kpi) => (
@@ -472,6 +484,22 @@ export function AdminDashboardView({
 
                 <div className="py-3 flex items-center justify-between gap-3">
                   <div>
+                    <p className="font-medium text-[#EFF4F6]">Buy Me a Coffee Link</p>
+                    <p className="text-[12px] text-[#94A6AE]">
+                      {supportConfig.enabled ? 'Active on Header, Home & Footer' : 'Currently hidden from users'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('support')}
+                    className="text-[12px] font-medium text-[#FFDD00] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Configure
+                  </button>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div>
                     <p className="font-medium text-[#EFF4F6]">Laravel 11 Backend Package</p>
                     <p className="text-[12px] text-[#94A6AE]">Ready in /Betbrige with DDL & Docker</p>
                   </div>
@@ -484,6 +512,62 @@ export function AdminDashboardView({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Live Stored Converted Codes Table */}
+          <div className="rounded-xl border border-[#1B262B] bg-[#101619] overflow-hidden">
+            <div className="p-5 border-b border-[#1B262B] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#EFF4F6]">Stored Converted Codes Log</h2>
+                <p className="text-[12px] text-[#94A6AE]">
+                  Synced live with the converter and persisted across reloads (maps to MySQL <code className="font-mono text-[#67E8F9]">converted_codes</code>).
+                </p>
+              </div>
+              <span className="font-mono text-[12px] text-[#22D3EE] tabular-nums">
+                {convertedCodes.length} records shown
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px] min-w-[700px]">
+                <thead className="bg-[#0C1114] text-[11px] uppercase tracking-wider text-[#667982] border-b border-[#1B262B]">
+                  <tr>
+                    <th className="py-3 px-4">Route</th>
+                    <th className="py-3 px-3">Channel</th>
+                    <th className="py-3 px-3 text-right">Matched / Skipped</th>
+                    <th className="py-3 px-3 text-right">Odds (Src → Tgt)</th>
+                    <th className="py-3 px-3 text-right">Status</th>
+                    <th className="py-3 px-4 text-right">Latency</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1B262B]">
+                  {convertedCodes.slice(0, 10).map((cc) => (
+                    <tr key={cc.id} className="hover:bg-[#151D21]/60">
+                      <td className="py-3 px-4 font-mono text-[12px] text-[#EFF4F6]">
+                        {BOOKMAKER_MAP[cc.sourceBookmakerId]?.name ?? cc.sourceBookmakerId}{' '}
+                        <span className="text-[#94A6AE]">{cc.sourceCode}</span> →{' '}
+                        {BOOKMAKER_MAP[cc.targetBookmakerId]?.name ?? cc.targetBookmakerId}{' '}
+                        <strong className="text-[#22D3EE]">{cc.targetCode}</strong>
+                      </td>
+                      <td className="py-3 px-3 font-mono text-[11px] text-[#94A6AE]">{cc.channel}</td>
+                      <td className="py-3 px-3 text-right font-mono text-[12px] tabular-nums text-[#C7D3D8]">
+                        {cc.matchedCount} / {cc.skippedCount}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono text-[12px] tabular-nums text-[#C7D3D8]">
+                        {cc.sourceTotalOdds.toFixed(2)} → <span className="text-[#EFF4F6]">{cc.targetTotalOdds.toFixed(2)}</span>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono text-[11px] font-semibold">
+                        <span className={cc.status === 'COMPLETED' ? 'text-[#22D3EE]' : cc.status === 'PARTIAL' ? 'text-amber-300' : 'text-rose-400'}>
+                          {cc.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[12px] tabular-nums text-[#667982]">
+                        {cc.durationMs}ms
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -722,7 +806,7 @@ export function AdminDashboardView({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-[13px] text-[#94A6AE]">
-              Live inventory synced with every ad placement spot across BetBridge (Header, Hero, Sidebars, Feed, Safe Bets & Predictions).
+              Enforced cap: <strong className="text-[#EFF4F6]">3 ads max per page</strong> (Home: 3 slots — Left Sidebar, below Support SwapMySlip & after 3rd feed row; Safe Bets & Predictions: 1 slot each).
             </p>
             <span className="font-mono text-[12px] text-[#22D3EE] tabular-nums">
               {stats.bookedSlots} of {stats.totalSlots} slots active
@@ -799,6 +883,15 @@ export function AdminDashboardView({
             })}
           </div>
         </div>
+      )}
+
+      {/* TAB: SUPPORT & BUY ME A COFFEE */}
+      {activeTab === 'support' && (
+        <AdminSupportSettings
+          config={supportConfig}
+          onSave={onSaveSupportConfig}
+          onReset={onResetSupportConfig}
+        />
       )}
 
       {/* TAB: CONVERSION JOBS & QUEUES */}
@@ -1134,10 +1227,10 @@ export function AdminDashboardView({
             <div className="p-5 border-b border-[#1B262B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-semibold text-[#EFF4F6]">
-                  PostgreSQL 16 Schema & Laravel 11 Backend (<code className="font-mono text-[#22D3EE]">/Betbrige</code>)
+                  phpMyAdmin MySQL Import (<code className="font-mono text-[#22D3EE]">betbridge_phpmyadmin.sql</code>)
                 </h2>
                 <p className="text-[12px] text-[#94A6AE]">
-                  27 normalized tables with pg_trgm GIN indexes, source-only CHECK constraints, idempotent jobs, Docker & Nginx hosting setup.
+                  Import directly into phpMyAdmin (MySQL 8.0+ / MariaDB 10.4+). Includes <code className="font-mono text-[#67E8F9]">converted_codes</code>, <code className="font-mono text-[#67E8F9]">conversion_counters</code>, 19 seeded bookmakers & dashboard view.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1155,7 +1248,7 @@ export function AdminDashboardView({
                   className="h-9 px-3 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[12px] font-semibold inline-flex items-center gap-1.5"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Download .SQL</span>
+                  <span>Download phpMyAdmin .SQL</span>
                 </button>
               </div>
             </div>

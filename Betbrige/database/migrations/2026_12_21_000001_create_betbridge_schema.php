@@ -7,15 +7,30 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $sqlPath = database_path('schema/postgresql_schema.sql');
+        $sqlPath = database_path('schema/mysql_schema.sql');
         if (! file_exists($sqlPath)) {
             throw new RuntimeException("Schema SQL file not found at {$sqlPath}");
         }
-        DB::unprepared(file_get_contents($sqlPath));
+
+        $sql = file_get_contents($sqlPath);
+        // Strip mysql CLI DELIMITER directives and execute trigger blocks separately for PDO compatibility.
+        $parts = preg_split('/DELIMITER\s+\$\$/i', $sql);
+        DB::unprepared($parts[0]);
+
+        if (isset($parts[1])) {
+            $triggerSection = preg_replace('/DELIMITER\s*;/i', '', $parts[1]);
+            $statements = array_filter(array_map('trim', explode('$$', (string) $triggerSection)));
+            foreach ($statements as $stmt) {
+                if (stripos($stmt, 'CREATE TRIGGER') !== false) {
+                    DB::unprepared($stmt);
+                }
+            }
+        }
     }
 
     public function down(): void
     {
+        DB::statement('SET FOREIGN_KEY_CHECKS = 0');
         $tables = [
             'audit_logs', 'rate_limit_events', 'webhook_deliveries',
             'bankroll_entries', 'arbitrage_opportunities', 'odds_snapshots',
@@ -27,7 +42,8 @@ return new class extends Migration
             'bookmakers', 'api_keys', 'usage_quotas', 'subscriptions', 'users',
         ];
         foreach ($tables as $table) {
-            DB::statement("DROP TABLE IF EXISTS {$table} CASCADE");
+            DB::statement("DROP TABLE IF EXISTS {$table}");
         }
+        DB::statement('SET FOREIGN_KEY_CHECKS = 1');
     }
 };

@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Bell,
   Bot,
+  Coffee,
   CreditCard,
   Layers,
   ScanText,
@@ -16,14 +17,17 @@ import { BOOKMAKERS } from '../data/mockData';
 import type {
   AdSlotId,
   ConversionResult,
+  ConversionStats,
   CustomAdPlacement,
   LiveConversionEntry,
   PageRoute,
   Selection,
+  SupportConfig,
   ToolTab,
 } from '../types';
 import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
+import { BuyMeACoffeeButton } from './BuyMeACoffeeButton';
 import { LiveConversionsFeed } from './LiveConversionsFeed';
 import { ConvertTab } from './tools/ConvertTab';
 import { MergeTab } from './tools/MergeTab';
@@ -51,6 +55,8 @@ interface ConverterWorkspaceProps {
   adPlacements: Partial<Record<AdSlotId, CustomAdPlacement>>;
   onBookAdSlot: (slotId: AdSlotId) => void;
   onClearAdPlacement: (slotId: AdSlotId) => void;
+  conversionStats: ConversionStats;
+  supportConfig: SupportConfig;
 }
 
 const TOOL_TABS: Array<{ id: ToolTab; label: string; badge?: string; icon: React.ReactNode }> = [
@@ -81,6 +87,8 @@ export function ConverterWorkspace({
   adPlacements,
   onBookAdSlot,
   onClearAdPlacement,
+  conversionStats,
+  supportConfig,
 }: ConverterWorkspaceProps) {
   const handleBookmakerBadgeClick = (id: string) => {
     const clicked = BOOKMAKERS.find((b) => b.id === id);
@@ -112,8 +120,16 @@ export function ConverterWorkspace({
 
             <dl className="mt-4 divide-y divide-[#1B262B]">
               <div className="py-2.5 flex items-baseline justify-between gap-2">
-                <dt className="text-[12px] text-[#94A6AE]">Daily Active Users</dt>
-                <dd className="font-mono text-[15px] font-bold tracking-tight text-[#EFF4F6] tabular-nums">48,290</dd>
+                <dt className="text-[12px] text-[#94A6AE]">Codes Converted</dt>
+                <dd className="font-mono text-[15px] font-bold tracking-tight text-[#22D3EE] tabular-nums">
+                  {conversionStats.totalConvertedCodes.toLocaleString()}
+                </dd>
+              </div>
+              <div className="py-2.5 flex items-baseline justify-between gap-2">
+                <dt className="text-[12px] text-[#94A6AE]">Converted Today</dt>
+                <dd className="font-mono text-[15px] font-bold text-[#EFF4F6] tabular-nums">
+                  +{conversionStats.convertedToday.toLocaleString()}
+                </dd>
               </div>
               <div className="py-2.5 flex items-baseline justify-between gap-2">
                 <dt className="text-[12px] text-[#94A6AE]">Conversion Routes</dt>
@@ -122,7 +138,7 @@ export function ConverterWorkspace({
               <div className="py-2.5 flex items-baseline justify-between gap-2">
                 <dt className="text-[12px] text-[#94A6AE]">Supported Bookies</dt>
                 <dd className="font-mono text-[15px] font-bold text-[#EFF4F6] tabular-nums">
-                  {BOOKMAKERS.length}
+                  {conversionStats.activeBookmakers}
                 </dd>
               </div>
               <div className="pt-2.5 flex items-baseline justify-between gap-2">
@@ -132,26 +148,45 @@ export function ConverterWorkspace({
             </dl>
           </div>
 
-          {/* Subtle Sponsor / Partner Placement Slots */}
-          <div className="rounded-xl border border-[#1B262B] bg-[#101619] p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] text-[#667982]">
-              <span>Featured Partner</span>
-              <span>Sponsor</span>
+          {/* Telegram Bot Integration Promo (replaced Featured Partner card) */}
+          <div className="rounded-xl border border-[#06B6D4]/30 bg-gradient-to-b from-[#06B6D4]/[0.08] to-[#101619] p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4] shrink-0">
+                <Bot className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-[14px] font-semibold text-[#EFF4F6]">Telegram Bot</h2>
+                <p className="text-[11px] font-mono text-[#22D3EE]">@swapmyslipBot</p>
+              </div>
             </div>
-            <p className="text-[13px] font-semibold text-[#EFF4F6]">
-              Compare weekend boosted accumulator odds
+            <p className="text-[13px] text-[#94A6AE] leading-relaxed">
+              Forward any booking code or bet slip screenshot in Telegram to convert instantly and receive live match score & prediction alerts.
             </p>
-            <p className="text-[12px] text-[#94A6AE] leading-relaxed">
-              Check cross-bookmaker price spreads before staking your final slip.
-            </p>
-            <button
-              type="button"
-              onClick={() => onNavigate('odds-arb')}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-[#06B6D4] hover:text-[#22D3EE] transition-colors"
-            >
-              <span>Open Odds & Arb</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText('@swapmyslipBot').catch(() => {});
+                  onNotify(
+                    'Telegram Bot Copied',
+                    'Open Telegram and message @swapmyslipBot to convert slips directly in chat.',
+                    'emerald'
+                  );
+                }}
+                className="w-full h-10 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Copy @swapmyslipBot</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="w-full h-9 rounded-lg border border-[#1B262B] bg-[#0C1114] hover:border-[#26373E] text-[12px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                <span>Push Alert Settings</span>
+              </button>
+            </div>
           </div>
 
           <AdPlacementSlot
@@ -307,8 +342,8 @@ export function ConverterWorkspace({
           </div>
         </div>
 
-        {/* RIGHT SIDEBAR: Quick Links + Telegram Bot Promo */}
-        <aside className="order-3 space-y-5" aria-label="Quick links and Telegram bot">
+        {/* RIGHT SIDEBAR: Quick Links, Support SwapMySlip + Ad Spot */}
+        <aside className="order-3 space-y-5" aria-label="Quick links, support and sponsor">
           <div className="rounded-xl border border-[#1B262B] bg-[#101619] p-5">
             <h2 className="text-[14px] font-semibold text-[#EFF4F6]">Quick Links</h2>
             <div className="mt-3 divide-y divide-[#1B262B]">
@@ -339,46 +374,26 @@ export function ConverterWorkspace({
             </div>
           </div>
 
-          {/* Telegram Bot Integration Promo */}
-          <div className="rounded-xl border border-[#06B6D4]/30 bg-gradient-to-b from-[#06B6D4]/[0.08] to-[#101619] p-5 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4] shrink-0">
-                <Bot className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-[14px] font-semibold text-[#EFF4F6]">Telegram Bot</h2>
-                <p className="text-[11px] font-mono text-[#22D3EE]">@BetBridgeBot</p>
+          {supportConfig.enabled && (
+            <div className="rounded-xl border border-[#FFDD00]/25 bg-gradient-to-b from-[#FFDD00]/[0.07] to-[#101619] p-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFDD00]/15 text-[#FFDD00] shrink-0">
+                  <Coffee className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[14px] font-semibold text-[#EFF4F6] truncate">
+                    {supportConfig.cardTitle}
+                  </h2>
+                  <p className="text-[11px] font-mono text-[#FFDD00]">Creator Support</p>
+                </div>
               </div>
+              <p className="text-[13px] text-[#94A6AE] leading-relaxed">
+                {supportConfig.cardDescription}
+              </p>
+              <BuyMeACoffeeButton config={supportConfig} variant="sidebar" />
             </div>
-            <p className="text-[13px] text-[#94A6AE] leading-relaxed">
-              Forward any booking code or bet slip screenshot in Telegram to convert instantly and receive live match score & prediction alerts.
-            </p>
-            <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText('@BetBridgeBot').catch(() => {});
-                  onNotify(
-                    'Telegram Bot Copied',
-                    'Open Telegram and message @BetBridgeBot to convert slips directly in chat.',
-                    'emerald'
-                  );
-                }}
-                className="w-full h-10 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>Copy @BetBridgeBot</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                className="w-full h-9 rounded-lg border border-[#1B262B] bg-[#0C1114] hover:border-[#26373E] text-[12px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Bell className="h-3.5 w-3.5" />
-                <span>Push Alert Settings</span>
-              </button>
-            </div>
-          </div>
+          )}
+
           <AdPlacementSlot
             slotId="right-sidebar"
             variant="rectangle"
@@ -389,19 +404,6 @@ export function ConverterWorkspace({
             onClearPlacement={onClearAdPlacement}
           />
         </aside>
-      </div>
-
-      {/* Horizontal Leaderboard Ad Spot (728x90) */}
-      <div className="mt-8">
-        <AdPlacementSlot
-          slotId="hero-leaderboard"
-          variant="leaderboard"
-          dimensions="728 × 90"
-          label="Advertisement"
-          placement={adPlacements['hero-leaderboard']}
-          onBookSlot={onBookAdSlot}
-          onClearPlacement={onClearAdPlacement}
-        />
       </div>
 
       {/* Live Conversions Feed below Hero Workspace */}

@@ -11,11 +11,11 @@ const ENDPOINTS = [
     method: 'POST',
     path: '/v1/convert',
     summary: 'Convert a booking code from one bookmaker to another.',
-    curl: `curl -X POST https://api.betbridge.app/v1/convert \\
+    curl: `curl -X POST https://api.swapmyslip.app/v1/convert \\
   -H "Authorization: Bearer bb_live_free_demo" \\
   -H "Content-Type: application/json" \\
   -d '{"code":"58CFLYL","source":"bet9ja","target":"sportybet"}'`,
-    js: `const res = await fetch("https://api.betbridge.app/v1/convert", {
+    js: `const res = await fetch("https://api.swapmyslip.app/v1/convert", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ code: "58CFLYL", source: "bet9ja", target: "sportybet" })
@@ -23,7 +23,7 @@ const ENDPOINTS = [
 const data = await res.json();`,
     python: `import requests
 res = requests.post(
-    "https://api.betbridge.app/v1/convert",
+    "https://api.swapmyslip.app/v1/convert",
     json={"code": "58CFLYL", "source": "bet9ja", "target": "sportybet"}
 )
 print(res.json())`,
@@ -44,16 +44,16 @@ print(res.json())`,
     method: 'POST',
     path: '/v1/merge',
     summary: 'Merge 2–6 booking codes on the same bookmaker and deduplicate identical selections.',
-    curl: `curl -X POST https://api.betbridge.app/v1/merge \\
+    curl: `curl -X POST https://api.swapmyslip.app/v1/merge \\
   -H "Content-Type: application/json" \\
   -d '{"bookmaker":"sportybet","codes":["58CFLYL","MS720K"]}'`,
-    js: `const res = await fetch("https://api.betbridge.app/v1/merge", {
+    js: `const res = await fetch("https://api.swapmyslip.app/v1/merge", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ bookmaker: "sportybet", codes: ["58CFLYL", "MS720K"] })
 });`,
     python: `res = requests.post(
-    "https://api.betbridge.app/v1/merge",
+    "https://api.swapmyslip.app/v1/merge",
     json={"bookmaker": "sportybet", "codes": ["58CFLYL", "MS720K"]}
 )`,
     response: `{
@@ -69,11 +69,11 @@ print(res.json())`,
     method: 'GET',
     path: '/v1/slips/:code',
     summary: 'Fetch fixture legs, markets, odds, and AI confidence breakdown for a booking code.',
-    curl: `curl https://api.betbridge.app/v1/slips/58CFLYL?bookmaker=bet9ja`,
-    js: `const res = await fetch("https://api.betbridge.app/v1/slips/58CFLYL?bookmaker=bet9ja");
+    curl: `curl https://api.swapmyslip.app/v1/slips/58CFLYL?bookmaker=bet9ja`,
+    js: `const res = await fetch("https://api.swapmyslip.app/v1/slips/58CFLYL?bookmaker=bet9ja");
 const slip = await res.json();`,
     python: `slip = requests.get(
-    "https://api.betbridge.app/v1/slips/58CFLYL",
+    "https://api.swapmyslip.app/v1/slips/58CFLYL",
     params={"bookmaker": "bet9ja"}
 ).json()`,
     response: `{
@@ -90,14 +90,14 @@ const slip = await res.json();`,
     method: 'POST',
     path: '/v1/ocr',
     summary: 'Extract bet slip selections from a screenshot image into a convertible code.',
-    curl: `curl -X POST https://api.betbridge.app/v1/ocr \\
+    curl: `curl -X POST https://api.swapmyslip.app/v1/ocr \\
   -F "image=@betslip.jpg" -F "target=sportybet"`,
     js: `const form = new FormData();
 form.append("image", fileInput.files[0]);
 form.append("target", "sportybet");
-const res = await fetch("https://api.betbridge.app/v1/ocr", { method: "POST", body: form });`,
+const res = await fetch("https://api.swapmyslip.app/v1/ocr", { method: "POST", body: form });`,
     python: `res = requests.post(
-    "https://api.betbridge.app/v1/ocr",
+    "https://api.swapmyslip.app/v1/ocr",
     files={"image": open("betslip.jpg", "rb")},
     data={"target": "sportybet"}
 )`,
@@ -134,7 +134,7 @@ export function ApiDocsView({ onNotify }: ApiDocsViewProps) {
           Developer API
         </h1>
         <p className="text-[14px] text-[#94A6AE] max-w-2xl">
-          Integrate BetBridge code conversion, merging, slip inspection, and screenshot OCR directly into Telegram bots, tipster sites, or mobile apps.
+          Integrate swapmyslip code conversion, merging, slip inspection, and screenshot OCR directly into Telegram bots, tipster sites, or mobile apps.
         </p>
       </div>
 

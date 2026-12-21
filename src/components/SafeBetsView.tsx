@@ -58,7 +58,7 @@ export function SafeBetsView({
             Safe Bets — 6 Risk Tiers
           </h1>
           <p className="text-[14px] text-[#94A6AE] max-w-2xl">
-            Daily AI-curated football slips ranked by minimum model confidence floor. Switch your access tier below to preview locked/unlocked states — BetBridge unlocks all tiers free for community members.
+            Daily AI-curated football slips ranked by minimum model confidence floor. Switch your access tier below to preview locked/unlocked states — swapmyslip unlocks all tiers free for community members.
           </p>
         </div>
 

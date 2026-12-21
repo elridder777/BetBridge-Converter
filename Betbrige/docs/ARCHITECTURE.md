@@ -1,6 +1,6 @@
 # BetBridge Backend Architecture, Domain Logic & API Specification
 
-This document defines the production engineering specification for **BetBridge** (implemented in Laravel 11 + PostgreSQL 16 + Redis 7 + S3-compatible storage inside `/Betbrige`).
+This document defines the production engineering specification for **BetBridge** (implemented in Laravel 11 + MySQL 8.0 + Redis 7 + S3-compatible storage inside `/Betbrige`).
 
 ---
 
@@ -22,7 +22,7 @@ Matching cross-bookmaker team names runs in a strict 3-stage pipeline (`EntityMa
    - **Invariant:** Teams with different `squad_category` values can **never** match (prevents merging `Arsenal` with `Arsenal U21` or `Arsenal Women`).
 2. **Exact Alias Lookup:**
    - Query `team_aliases` / `league_aliases` scoped by bookmaker first, then global canonical alias.
-3. **Trigram Similarity (`pg_trgm`) + Optional `pgvector`:**
+3. **MySQL 8 `FULLTEXT` + Normalized Similarity Re-ranking:**
    - Filter candidates by same `sport_id`, same `squad_category`, and kickoff window `±90 minutes`.
    - Accept automatically only when similarity `>= 0.86` **and** gap over second-best candidate `>= 0.10`.
    - Otherwise record `disposition = 'SKIPPED_AMBIGUOUS_MATCH'` for human/dictionary review.
@@ -31,7 +31,7 @@ Matching cross-bookmaker team names runs in a strict 3-stage pipeline (`EntityMa
 Platforms such as **Gokabet** and **Stake** are read-only sources. Enforced at **three layers**:
 1. **HTTP Validation:** `POST /v1/conversions` rejects `target` where `supports_target = false` with `422 BOOKMAKER_SOURCE_ONLY`.
 2. **Queue Worker:** `ProcessConversionJob` re-checks live database flags before dispatching upstream HTTP calls.
-3. **PostgreSQL Trigger/Constraint:** `chk_source_only_cannot_merge` and `trg_enforce_conversion_bookmakers` prevent invalid rows even from direct SQL writes.
+3. **MySQL Trigger/Constraint:** `chk_source_only_cannot_merge` and `trg_enforce_conversion_bookmakers` prevent invalid rows even from direct SQL writes.
 
 ### 1.4 Same-Bookmaker Merge & Deduplication
 - `POST /v1/merges` enforces identical `bookmaker_id` across all codes (validated in Laravel + `trg_enforce_same_bookmaker_merge`).
@@ -44,7 +44,7 @@ Platforms such as **Gokabet** and **Stake** are read-only sources. Enforced at *
 
 ### 1.5 Quota & Idempotency (Atomic + Rollback)
 - All mutating endpoints (`POST /v1/conversions`, `POST /v1/merges`) accept `Idempotency-Key` (header).
-- **Redis Lock + PostgreSQL Transaction:**
+- **Redis Lock + MySQL InnoDB Transaction:**
   1. Check `idempotency:{key}` in Redis / `conversion_jobs.idempotency_key`. If already exists, return the stored response immediately with `X-Idempotent-Replay: true` (zero extra quota consumed).
   2. Atomically increment `usage_quotas.daily_reserved` and `monthly_reserved` via Redis Lua / row lock `SELECT ... FOR UPDATE`.
   3. On worker **success**: convert `reserved` → `used`.

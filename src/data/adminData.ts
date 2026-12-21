@@ -273,17 +273,17 @@ export const INITIAL_OCR_RECORDS: AdminOcrRecord[] = [
 ];
 
 export const INITIAL_AUDIT_LOGS: AdminAuditLog[] = [
-  { id: 'aud_1', actor: 'admin@betbridge.app', action: 'CIRCUIT_OPENED', resource: 'bookmaker:nairabet', ipAddress: '102.89.32.14', severity: 'critical', timestamp: '8m ago' },
+  { id: 'aud_1', actor: 'admin@swapmyslip.app', action: 'CIRCUIT_OPENED', resource: 'bookmaker:nairabet', ipAddress: '102.89.32.14', severity: 'critical', timestamp: '8m ago' },
   { id: 'aud_2', actor: 'system:quota_guard', action: 'QUOTA_ROLLBACK', resource: 'job:job_98239', ipAddress: 'internal', severity: 'warning', timestamp: '6m ago' },
-  { id: 'aud_3', actor: 'admin@betbridge.app', action: 'API_KEY_REVOKED', resource: 'key:bb_live_9f2a***', ipAddress: '102.89.32.14', severity: 'info', timestamp: '42m ago' },
+  { id: 'aud_3', actor: 'admin@swapmyslip.app', action: 'API_KEY_REVOKED', resource: 'key:bb_live_9f2a***', ipAddress: '102.89.32.14', severity: 'info', timestamp: '42m ago' },
   { id: 'aud_4', actor: 'system:pre_match_guard', action: 'SKIPPED_LIVE_EVENT', resource: 'event:npfl-eny-ran', ipAddress: 'internal', severity: 'info', timestamp: '1m ago' },
   { id: 'aud_5', actor: 'system:ssrf_guard', action: 'WEBHOOK_TARGET_BLOCKED', resource: 'http://169.254.169.254', ipAddress: '41.203.78.9', severity: 'critical', timestamp: '2h ago' },
 ];
 
 export const INITIAL_WEBHOOK_DELIVERIES: AdminWebhookDelivery[] = [
-  { id: 'wh_901', endpoint: 'https://bot.accratips.gh/webhooks/betbridge', eventType: 'conversion.completed', httpStatus: 200, attempts: 1, hmacValid: true, status: 'DELIVERED', latencyMs: 184, timestamp: '3m ago' },
+  { id: 'wh_901', endpoint: 'https://bot.accratips.gh/webhooks/swapmyslip', eventType: 'conversion.completed', httpStatus: 200, attempts: 1, hmacValid: true, status: 'DELIVERED', latencyMs: 184, timestamp: '3m ago' },
   { id: 'wh_902', endpoint: 'https://api.surepicks.io/hooks/slip-ready', eventType: 'ocr.extracted', httpStatus: 200, attempts: 1, hmacValid: true, status: 'DELIVERED', latencyMs: 241, timestamp: '11m ago' },
-  { id: 'wh_903', endpoint: 'https://alerts.kplstats.ke/betbridge', eventType: 'conversion.failed', httpStatus: 503, attempts: 3, hmacValid: true, status: 'RETRYING', latencyMs: 3002, timestamp: '6m ago' },
+  { id: 'wh_903', endpoint: 'https://alerts.kplstats.ke/swapmyslip', eventType: 'conversion.failed', httpStatus: 503, attempts: 3, hmacValid: true, status: 'RETRYING', latencyMs: 3002, timestamp: '6m ago' },
   { id: 'wh_904', endpoint: 'https://legacy.tipsterhub.ng/cb', eventType: 'arb.detected', httpStatus: 401, attempts: 5, hmacValid: false, status: 'FAILED', latencyMs: 410, timestamp: '51m ago' },
 ];
 
@@ -325,60 +325,46 @@ export const V1_API_ENDPOINTS = [
   { method: 'GET/PATCH', path: '/v1/admin/*', auth: 'JWT (Admin)', notes: 'Bookmaker toggles, circuit resets, OCR review & logs' },
 ];
 
-export const SCHEMA_DDL_PREVIEW = `-- BetBridge Production PostgreSQL 16 DDL (Excerpt)
--- Full file located at: /Betbrige/database/schema/postgresql_schema.sql
+export const SCHEMA_DDL_PREVIEW = `-- swapmyslip phpMyAdmin-Ready SQL Import (Excerpt)
+-- Full file located at: /Betbrige/database/schema/betbridge_phpmyadmin.sql
+-- Works on MySQL 8.0+ & MariaDB 10.4+ (no DELIMITER syntax)
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
--- Optional semantic vector matching:
--- CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE IF NOT EXISTS \`converted_codes\` (
+  \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  \`job_uid\` VARCHAR(64) NOT NULL,
+  \`source_bookmaker_id\` VARCHAR(32) NOT NULL,
+  \`target_bookmaker_id\` VARCHAR(32) NOT NULL,
+  \`source_code\` VARCHAR(64) NOT NULL,
+  \`target_code\` VARCHAR(64) NOT NULL,
+  \`matched_count\` INT UNSIGNED NOT NULL DEFAULT 0,
+  \`skipped_count\` INT UNSIGNED NOT NULL DEFAULT 0,
+  \`source_total_odds\` DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+  \`target_total_odds\` DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+  \`latency_ms\` INT UNSIGNED NOT NULL DEFAULT 0,
+  \`status\` ENUM('COMPLETED','PARTIAL','FAILED') NOT NULL DEFAULT 'COMPLETED',
+  \`channel\` ENUM('WEB','API','TELEGRAM','OCR') NOT NULL DEFAULT 'WEB',
+  \`is_public\` TINYINT(1) NOT NULL DEFAULT 1,
+  \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (\`id\`),
+  UNIQUE KEY \`uq_converted_job_uid\` (\`job_uid\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TYPE plan_tier AS ENUM ('FREE', 'WEEKLY', 'PRO');
-CREATE TYPE event_status AS ENUM ('PRE_MATCH', 'LIVE', 'FINISHED', 'CANCELLED');
-CREATE TYPE conversion_disposition AS ENUM (
-  'MATCHED', 'SKIPPED_LIVE', 'SKIPPED_UNAVAILABLE', 'SKIPPED_ODDS_CHANGED'
-);
+CREATE TABLE IF NOT EXISTS \`conversion_counters\` (
+  \`id\` TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  \`total_converted_codes\` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  \`total_matched_legs\` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  \`today_converted_codes\` INT UNSIGNED NOT NULL DEFAULT 0,
+  \`today_date\` DATE NOT NULL,
+  \`last_source_code\` VARCHAR(64) NULL,
+  \`last_target_code\` VARCHAR(64) NULL,
+  \`last_converted_at\` DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE bookmakers (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  code VARCHAR(32) NOT NULL UNIQUE,
-  name VARCHAR(80) NOT NULL,
-  regions TEXT[] NOT NULL DEFAULT '{}',
-  supports_source BOOLEAN NOT NULL DEFAULT TRUE,
-  supports_target BOOLEAN NOT NULL DEFAULT TRUE,
-  supports_merge BOOLEAN NOT NULL DEFAULT TRUE,
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  circuit_state VARCHAR(16) NOT NULL DEFAULT 'CLOSED',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CONSTRAINT chk_source_only_no_merge
-    CHECK (supports_target = TRUE OR supports_merge = FALSE)
-);
+CREATE OR REPLACE VIEW \`v_conversion_dashboard_stats\` AS
+SELECT total_converted_codes, total_matched_legs,
+  CASE WHEN today_date = CURDATE() THEN today_converted_codes ELSE 0 END AS converted_today,
+  last_source_code, last_target_code, last_converted_at
+FROM conversion_counters WHERE id = 1;
 
-CREATE TABLE teams (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  sport_id UUID NOT NULL REFERENCES sports(id),
-  canonical_name VARCHAR(160) NOT NULL,
-  country_code CHAR(2),
-  squad_category VARCHAR(24) NOT NULL DEFAULT 'SENIOR', -- guards U21/WOMEN/RESERVES
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_teams_name_trgm ON teams USING gin (lower(canonical_name) gin_trgm_ops);
-
-CREATE TABLE conversion_jobs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-  idempotency_key VARCHAR(128) NOT NULL UNIQUE,
-  source_bookmaker_id UUID NOT NULL REFERENCES bookmakers(id),
-  target_bookmaker_id UUID NOT NULL REFERENCES bookmakers(id),
-  input_code VARCHAR(64) NOT NULL,
-  output_code VARCHAR(64),
-  odds_variance_tolerance NUMERIC(5,2) NOT NULL DEFAULT 5.00,
-  status VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
-  latency_ms INTEGER,
-  is_anonymized_public BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- See /Betbrige/database/schema/postgresql_schema.sql for all 27 tables,
--- composite indexes, trigram aliases, safe_bet_slips (6 tiers), OCR,
--- bankroll_entries, webhook_deliveries, rate_limit_events & audit_logs.`;
+-- Import /Betbrige/database/schema/betbridge_phpmyadmin.sql via phpMyAdmin
+-- Full Laravel 11 schema with triggers: /Betbrige/database/schema/mysql_schema.sql`;

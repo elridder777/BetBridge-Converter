@@ -17,9 +17,12 @@ import type {
   PlanTier,
   SavedSlip,
   Selection,
+  StoredConvertedCode,
+  SupportConfig,
   ToolTab,
   UserProfile,
 } from './types';
+import { DEFAULT_SUPPORT_CONFIG, normalizeSupportConfig } from './utils/support';
 import { Navbar } from './components/Navbar';
 import { ConverterWorkspace } from './components/ConverterWorkspace';
 import { SafeBetsView } from './components/SafeBetsView';
@@ -34,13 +37,29 @@ import { AuthModal } from './components/AuthModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { ToastStack } from './components/ToastStack';
 import { AdBookingModal } from './components/AdBookingModal';
-import { AdPlacementSlot } from './components/AdPlacementSlot';
+import { BuyMeACoffeeButton } from './components/BuyMeACoffeeButton';
 
 const STORAGE_KEYS = {
   user: 'betbridge_user_v1',
   savedSlips: 'betbridge_saved_slips_v1',
   bankroll: 'betbridge_bankroll_v1',
   adPlacements: 'betbridge_ad_placements_v1',
+  convertedCodes: 'betbridge_converted_codes_v1',
+  supportConfig: 'betbridge_support_config_v1',
+};
+
+const SEEDED_CONVERTED_CODES: StoredConvertedCode[] = [
+  { id: 'conv_seed_001', sourceBookmakerId: '1xbet', sourceCode: '8EDK2', targetBookmakerId: 'sportybet', targetCode: 'QGF38Q', matchedCount: 20, skippedCount: 0, sourceTotalOdds: 84.5, targetTotalOdds: 82.9, durationMs: 1420, status: 'COMPLETED', channel: 'WEB', createdAt: new Date(Date.now() - 60000).toISOString() },
+  { id: 'conv_seed_002', sourceBookmakerId: 'bet9ja', sourceCode: '58CFLYL', targetBookmakerId: 'msport', targetCode: 'MS720K', matchedCount: 7, skippedCount: 1, sourceTotalOdds: 40.97, targetTotalOdds: 28.7, durationMs: 1510, status: 'PARTIAL', channel: 'WEB', createdAt: new Date(Date.now() - 240000).toISOString() },
+  { id: 'conv_seed_003', sourceBookmakerId: 'sportybet', sourceCode: 'K9R4M2', targetBookmakerId: 'betking', targetCode: 'BK419P', matchedCount: 6, skippedCount: 0, sourceTotalOdds: 14.2, targetTotalOdds: 13.85, durationMs: 1180, status: 'COMPLETED', channel: 'API', createdAt: new Date(Date.now() - 540000).toISOString() },
+  { id: 'conv_seed_004', sourceBookmakerId: 'stake', sourceCode: 'ST88492A', targetBookmakerId: '1xbet', targetCode: 'X9P2K', matchedCount: 5, skippedCount: 0, sourceTotalOdds: 9.45, targetTotalOdds: 9.72, durationMs: 1340, status: 'COMPLETED', channel: 'TELEGRAM', createdAt: new Date(Date.now() - 900000).toISOString() },
+  { id: 'conv_seed_005', sourceBookmakerId: 'gokabet', sourceCode: 'GK219M', targetBookmakerId: 'bet9ja', targetCode: 'Z7T4P9M', matchedCount: 11, skippedCount: 2, sourceTotalOdds: 31.1, targetTotalOdds: 26.4, durationMs: 1690, status: 'PARTIAL', channel: 'WEB', createdAt: new Date(Date.now() - 1320000).toISOString() },
+];
+
+const BASE_CONVERSION_COUNTERS = {
+  totalConvertedCodes: 20100,
+  convertedToday: 142,
+  totalMatchedLegs: 148740,
 };
 
 const DEFAULT_USER: UserProfile = {
@@ -113,6 +132,40 @@ export default function App() {
   const [adPlacements, setAdPlacements] = useState<Partial<Record<AdSlotId, CustomAdPlacement>>>(() =>
     readStorage<Partial<Record<AdSlotId, CustomAdPlacement>>>(STORAGE_KEYS.adPlacements, {})
   );
+  const [convertedCodes, setConvertedCodes] = useState<StoredConvertedCode[]>(() =>
+    readStorage<StoredConvertedCode[]>(STORAGE_KEYS.convertedCodes, SEEDED_CONVERTED_CODES)
+  );
+  const [supportConfig, setSupportConfig] = useState<SupportConfig>(() =>
+    normalizeSupportConfig(
+      readStorage<Partial<SupportConfig>>(STORAGE_KEYS.supportConfig, DEFAULT_SUPPORT_CONFIG)
+    )
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.supportConfig, JSON.stringify(supportConfig));
+    } catch {
+      // ignore
+    }
+  }, [supportConfig]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.convertedCodes, JSON.stringify(convertedCodes));
+    } catch {
+      // ignore
+    }
+  }, [convertedCodes]);
+
+  const userAddedConversions = convertedCodes.filter((c) => !c.id.startsWith('conv_seed_'));
+  const conversionStats = {
+    totalConvertedCodes: BASE_CONVERSION_COUNTERS.totalConvertedCodes + userAddedConversions.length,
+    convertedToday: BASE_CONVERSION_COUNTERS.convertedToday + userAddedConversions.length,
+    totalMatchedLegs:
+      BASE_CONVERSION_COUNTERS.totalMatchedLegs +
+      userAddedConversions.reduce((sum, c) => sum + c.matchedCount, 0),
+    activeBookmakers: 19,
+  };
 
   useEffect(() => {
     try {
@@ -171,10 +224,26 @@ export default function App() {
       selectionsCount: result.matchedSelections.length,
       secondsAgo: 1,
     };
-    setLiveFeed((prev) => [newEntry, ...prev.slice(0, 9)]);
+    const storedRecord: StoredConvertedCode = {
+      id: result.id,
+      sourceCode: result.sourceCode,
+      sourceBookmakerId: result.sourceBookmakerId,
+      targetCode: result.targetCode,
+      targetBookmakerId: result.targetBookmakerId,
+      matchedCount: result.matchedSelections.length,
+      skippedCount: result.skippedSelections.length,
+      sourceTotalOdds: Number(result.sourceTotalOdds.toFixed(2)),
+      targetTotalOdds: Number(result.targetTotalOdds.toFixed(2)),
+      durationMs: result.durationMs,
+      status: result.skippedSelections.length > 0 ? 'PARTIAL' : 'COMPLETED',
+      channel: 'WEB',
+      createdAt: new Date().toISOString(),
+    };
+    setConvertedCodes((prev) => [storedRecord, ...prev.slice(0, 99)]);
+    setLiveFeed((prev) => [newEntry, ...prev.slice(0, 4)]);
     notify(
-      'Code Converted',
-      `${result.sourceCode} → ${result.targetCode} (${result.matchedSelections.length} matched, ${result.skippedSelections.length} skipped).`,
+      'Code Converted & Saved',
+      `${result.sourceCode} → ${result.targetCode} stored (${result.matchedSelections.length} matched, ${result.skippedSelections.length} skipped).`,
       'emerald'
     );
   };
@@ -249,7 +318,7 @@ export default function App() {
   };
 
   const handleTriggerTestNotification = () => {
-    const title = 'BetBridge Match Alert';
+    const title = 'swapmyslip Match Alert';
     const message = 'Kickoff in 15m: Arsenal vs Chelsea — AI confidence 78% (Home Win @ 1.62).';
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
@@ -281,6 +350,22 @@ export default function App() {
     notify('Ad Slot Cleared', 'Slot is open again for placement.', 'sky');
   };
 
+  const handleSaveSupportConfig = (next: SupportConfig) => {
+    setSupportConfig(normalizeSupportConfig(next));
+    notify(
+      'Buy Me a Coffee Updated',
+      next.enabled
+        ? 'Your personal support link is now live across swapmyslip.'
+        : 'Support button hidden from users.',
+      'emerald'
+    );
+  };
+
+  const handleResetSupportConfig = () => {
+    setSupportConfig({ ...DEFAULT_SUPPORT_CONFIG });
+    notify('Support Settings Reset', 'Restored default Buy Me a Coffee link and text.', 'sky');
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#080B0D] text-[#EFF4F6]">
       <Navbar
@@ -288,24 +373,10 @@ export default function App() {
         onNavigate={setActiveRoute}
         user={user}
         savedSlipsCount={savedSlips.length}
+        supportConfig={supportConfig}
         onOpenAuth={(mode) => setAuthModalMode(mode)}
         onOpenProfile={() => setProfileOpen(true)}
       />
-
-      {/* Header Top Ad Placeholder */}
-      <div className="w-full border-b border-[#1B262B] bg-[#0C1114]/60">
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-3">
-          <AdPlacementSlot
-            slotId="header-leaderboard"
-            variant="leaderboard"
-            dimensions="970 × 90"
-            label="Header Ad Slot"
-            placement={adPlacements['header-leaderboard']}
-            onBookSlot={(slotId) => setAdModalSlot(slotId)}
-            onClearPlacement={handleClearAdPlacement}
-          />
-        </div>
-      </div>
 
       <main className="flex-1">
         {activeRoute === 'converter' && (
@@ -330,6 +401,8 @@ export default function App() {
             adPlacements={adPlacements}
             onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
             onClearAdPlacement={handleClearAdPlacement}
+            conversionStats={conversionStats}
+            supportConfig={supportConfig}
           />
         )}
 
@@ -413,6 +486,11 @@ export default function App() {
             onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
             onClearAdPlacement={handleClearAdPlacement}
             onNotify={notify}
+            convertedCodes={convertedCodes}
+            conversionStats={conversionStats}
+            supportConfig={supportConfig}
+            onSaveSupportConfig={handleSaveSupportConfig}
+            onResetSupportConfig={handleResetSupportConfig}
           />
         )}
       </main>
@@ -420,7 +498,7 @@ export default function App() {
       <footer className="mt-16 border-t border-[#1B262B] bg-[#080B0D]">
         <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[12px] text-[#667982]">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <span className="font-semibold text-[#EFF4F6]">BetBridge</span>
+            <span className="font-semibold text-[#EFF4F6]">swapmyslip</span>
             <span>·</span>
             <span>Nigeria, Ghana, Kenya & International</span>
             <span>·</span>
@@ -442,6 +520,9 @@ export default function App() {
             <button type="button" onClick={() => setActiveRoute('admin')} className="hover:text-[#22D3EE]">
               Admin
             </button>
+            {supportConfig.enabled && (
+              <BuyMeACoffeeButton config={supportConfig} variant="footer" />
+            )}
           </div>
         </div>
       </footer>
@@ -451,6 +532,8 @@ export default function App() {
           mode={authModalMode}
           onClose={() => setAuthModalMode(null)}
           onSwitchMode={(m) => setAuthModalMode(m)}
+          conversionStats={conversionStats}
+          recentConversions={convertedCodes.slice(0, 3)}
           onSuccess={(name, email) => {
             setUser((prev) => ({ ...prev, isLoggedIn: true, name, email }));
             setAuthModalMode(null);

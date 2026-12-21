@@ -1,9 +1,9 @@
 # Betbrige — BetBridge Hosting-Ready Laravel 11 Backend
 
-Production-ready **Laravel 11 + PostgreSQL 16 + Redis 7 + S3** backend package for **BetBridge**, including the normalized 27-table schema, domain guards, `/v1` REST API controllers, queue workers, and Docker/Nginx/cPanel deployment files.
+Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for **BetBridge**, including the normalized 27-table InnoDB schema, domain guards, `/v1` REST API controllers, queue workers, and Docker/Nginx/cPanel deployment files.
 
 ## Contents
-- `database/schema/postgresql_schema.sql` — Complete PostgreSQL 16 DDL (`pgcrypto`, `pg_trgm`, enums, composite indexes, source-only `CHECK` constraints & merge triggers).
+- `database/schema/mysql_schema.sql` — Complete MySQL 8.0+ DDL (`InnoDB`, `utf8mb4`, `FULLTEXT` indexes, `JSON` columns, enums, composite indexes, source-only `CHECK` constraints & triggers).
 - `database/migrations/` & `database/seeders/BookmakerAndMarketSeeder.php` — Seeds all 19 bookmakers (with `Gokabet` and `Stake` marked source-only) and canonical markets (`1X2`, `DC`, `OU_2_5`, `BTTS`, `AH`, `1UP_2UP` + `GG/NG` alias).
 - `app/Http/Middleware/` — `AuthenticateApiKey` (SHA-256 hash lookup + RPM rate limiting) & `IdempotencyMiddleware` (Redis lock replay guard).
 - `app/Services/` — `QuotaService`, `EntityMatcherService`, `PreMatchGuardService`, `ConversionService`, `MergeService`, `SsrfGuard`, `TelegramWebhookService`.
@@ -31,4 +31,4 @@ API health check: `GET http://localhost:8080/health`
 5. Run queue workers under Supervisor (VPS) or a minute-based cron (`php artisan queue:work --stop-when-empty`).
 
 ## Railway / Render Deployment
-- Set root directory to `Betbrige`, point to `Dockerfile`, attach managed PostgreSQL 16 + Redis 7 services, copy variables from `.env.example`, and set the worker service command to `php artisan queue:work redis`.
+- Set root directory to `Betbrige`, point to `Dockerfile`, attach managed MySQL 8.0 + Redis 7 services, copy variables from `.env.example`, and set the worker service command to `php artisan queue:work redis`.

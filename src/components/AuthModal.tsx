@@ -1,14 +1,26 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
+import { BOOKMAKER_MAP } from '../data/mockData';
+import type { ConversionStats, StoredConvertedCode } from '../types';
+import { LiveStatusBadge } from './LiveStatusBadge';
 
 interface AuthModalProps {
   mode: 'login' | 'signup';
   onClose: () => void;
   onSuccess: (name: string, email: string) => void;
   onSwitchMode: (mode: 'login' | 'signup') => void;
+  conversionStats: ConversionStats;
+  recentConversions: StoredConvertedCode[];
 }
 
-export function AuthModal({ mode, onClose, onSuccess, onSwitchMode }: AuthModalProps) {
+export function AuthModal({
+  mode,
+  onClose,
+  onSuccess,
+  onSwitchMode,
+  conversionStats,
+  recentConversions,
+}: AuthModalProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +55,7 @@ export function AuthModal({ mode, onClose, onSuccess, onSwitchMode }: AuthModalP
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-modal-title" className="text-[20px] font-bold text-[#EFF4F6]">
-              {mode === 'login' ? 'Sign in to BetBridge' : 'Create free account'}
+              {mode === 'login' ? 'Sign in to swapmyslip' : 'Create free account'}
             </h2>
             <p className="mt-1 text-[13px] text-[#94A6AE]">
               Save custom slips, sync bankroll entries, and manage free push alerts.
@@ -57,6 +69,53 @@ export function AuthModal({ mode, onClose, onSuccess, onSwitchMode }: AuthModalP
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        {/* Live Platform Conversion Counts for Clients */}
+        <div className="rounded-lg border border-[#1B262B] bg-[#0C1114] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#94A6AE]">Live Platform Activity</span>
+            <LiveStatusBadge label="SYNCED" />
+          </div>
+          <div className="grid grid-cols-3 gap-2 pt-0.5">
+            <div>
+              <p className="font-mono text-[15px] font-bold text-[#22D3EE] tabular-nums">
+                {conversionStats.totalConvertedCodes.toLocaleString()}
+              </p>
+              <p className="text-[10px] text-[#667982]">Total Converted</p>
+            </div>
+            <div>
+              <p className="font-mono text-[15px] font-bold text-[#EFF4F6] tabular-nums">
+                +{conversionStats.convertedToday.toLocaleString()}
+              </p>
+              <p className="text-[10px] text-[#667982]">Today</p>
+            </div>
+            <div>
+              <p className="font-mono text-[15px] font-bold text-[#EFF4F6] tabular-nums">
+                {conversionStats.activeBookmakers}
+              </p>
+              <p className="text-[10px] text-[#667982]">Bookmakers</p>
+            </div>
+          </div>
+          {recentConversions.length > 0 && (
+            <div className="pt-2 border-t border-[#1B262B] space-y-1">
+              {recentConversions.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#94A6AE]"
+                >
+                  <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                    <span className="text-[#C7D3D8]">{BOOKMAKER_MAP[item.sourceBookmakerId]?.shortCode ?? item.sourceBookmakerId}</span>
+                    <span className="text-[#EFF4F6] font-semibold">{item.sourceCode}</span>
+                    <ArrowRight className="h-3 w-3 text-[#06B6D4] shrink-0" aria-hidden="true" />
+                    <span className="text-[#C7D3D8]">{BOOKMAKER_MAP[item.targetBookmakerId]?.shortCode ?? item.targetBookmakerId}</span>
+                    <span className="text-[#22D3EE] font-semibold">{item.targetCode}</span>
+                  </span>
+                  <span className="text-[#667982] shrink-0 tabular-nums">{item.matchedCount} sel</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -130,7 +189,7 @@ export function AuthModal({ mode, onClose, onSuccess, onSwitchMode }: AuthModalP
         <div className="pt-3 border-t border-[#1B262B] text-center text-[13px] text-[#94A6AE]">
           {mode === 'login' ? (
             <>
-              New to BetBridge?{' '}
+              New to swapmyslip?{' '}
               <button
                 type="button"
                 onClick={() => {

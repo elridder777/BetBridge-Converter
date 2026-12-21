@@ -8,6 +8,8 @@ import {
   ChevronDown,
   Copy,
   Loader2,
+  Pause,
+  Play,
   SlidersHorizontal,
 } from 'lucide-react';
 import { BOOKMAKERS, BOOKMAKER_MAP, resolveBookingSlip } from '../../data/mockData';
@@ -18,6 +20,7 @@ import {
   getTargetBookmakers,
 } from '../../utils/betting';
 import { BookmakerMark } from '../BookmakerBadge';
+import { LiveStatusBadge } from '../LiveStatusBadge';
 
 interface ConvertTabProps {
   sourceBookmakerId: string;
@@ -55,10 +58,77 @@ export function ConvertTab({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ConversionResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [livePaused, setLivePaused] = useState(false);
+  const [liveTicks, setLiveTicks] = useState<
+    Record<string, { odds: number; direction: 'live' | 'up' | 'down'; seq: number }>
+  >({});
+  const [lastTickAt, setLastTickAt] = useState<string>('');
+  const [totalDirection, setTotalDirection] = useState<'live' | 'up' | 'down'>('live');
 
   const targetBookmakers = getTargetBookmakers(BOOKMAKERS);
   const sourceBookmaker = BOOKMAKER_MAP[sourceBookmakerId];
   const targetBookmaker = BOOKMAKER_MAP[targetBookmakerId];
+
+  // Seed live odds map whenever a new conversion completes
+  useEffect(() => {
+    if (!result) {
+      setLiveTicks({});
+      setTotalDirection('live');
+      setLastTickAt('');
+      return;
+    }
+    const seeded: Record<string, { odds: number; direction: 'live' | 'up' | 'down'; seq: number }> = {};
+    for (const m of result.matchedSelections) {
+      seeded[m.selection.id] = { odds: m.targetOdds, direction: 'live', seq: 0 };
+    }
+    setLiveTicks(seeded);
+    setTotalDirection('live');
+    setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  }, [result]);
+
+  // Simulate real-time market fluctuations on converted match odds
+  useEffect(() => {
+    if (!result || isConverting || livePaused || result.matchedSelections.length === 0) return;
+
+    const timer = window.setInterval(() => {
+      setLiveTicks((prev) => {
+        const next = { ...prev };
+        const pool = result.matchedSelections;
+        const moveCount = Math.min(pool.length, Math.random() > 0.45 ? 2 : 1);
+        const pickedIndices = new Set<number>();
+        while (pickedIndices.size < moveCount) {
+          pickedIndices.add(Math.floor(Math.random() * pool.length));
+        }
+        let netDelta = 0;
+        pickedIndices.forEach((idx) => {
+          const item = pool[idx];
+          const current = next[item.selection.id] ?? { odds: item.targetOdds, direction: 'live' as const, seq: 0 };
+          const step = (Math.floor(Math.random() * 4) + 1) * 0.01;
+          const up = Math.random() > 0.48;
+          const candidate = Number((current.odds + (up ? step : -step)).toFixed(2));
+          // Keep odds realistic around baseline targetOdds
+          const minOdds = Math.max(1.06, Number((item.targetOdds * 0.92).toFixed(2)));
+          const maxOdds = Number((item.targetOdds * 1.09).toFixed(2));
+          const updatedOdds = Math.min(maxOdds, Math.max(minOdds, candidate));
+          if (updatedOdds !== current.odds) {
+            netDelta += updatedOdds - current.odds;
+            next[item.selection.id] = {
+              odds: updatedOdds,
+              direction: updatedOdds > current.odds ? 'up' : 'down',
+              seq: current.seq + 1,
+            };
+          }
+        });
+        if (netDelta !== 0) {
+          setTotalDirection(netDelta > 0 ? 'up' : 'down');
+          setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        }
+        return next;
+      });
+    }, 2600);
+
+    return () => window.clearInterval(timer);
+  }, [result, isConverting, livePaused]);
 
   useEffect(() => {
     if (autoTriggerKey && autoTriggerKey > 0 && bookingCode.trim()) {
@@ -125,9 +195,28 @@ export function ConvertTab({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const liveMatchedSelections = result
+    ? result.matchedSelections.map((m) => {
+        const tick = liveTicks[m.selection.id];
+        const liveOdds = tick ? tick.odds : m.targetOdds;
+        const deltaPercent = m.sourceOdds > 0 ? ((liveOdds - m.sourceOdds) / m.sourceOdds) * 100 : 0;
+        return {
+          ...m,
+          liveOdds,
+          deltaPercent,
+          direction: tick?.direction ?? 'live',
+          seq: tick?.seq ?? 0,
+        };
+      })
+    : [];
+
+  const liveTargetTotalOdds = result
+    ? liveMatchedSelections.reduce((acc, item) => acc * item.liveOdds, 1)
+    : 0;
+
   const oddsDelta =
     result && result.sourceTotalOdds > 0
-      ? ((result.targetTotalOdds - result.sourceTotalOdds) / result.sourceTotalOdds) * 100
+      ? ((liveTargetTotalOdds - result.sourceTotalOdds) / result.sourceTotalOdds) * 100
       : 0;
 
   return (
@@ -324,7 +413,7 @@ export function ConvertTab({
                 type="button"
                 onClick={() =>
                   onSendToOptimiser(
-                    result.matchedSelections.map((m) => ({ ...m.selection, odds: m.targetOdds })),
+                    liveMatchedSelections.map((m) => ({ ...m.selection, odds: m.liveOdds })),
                     result.targetBookmakerId,
                     `${BOOKMAKER_MAP[result.targetBookmakerId]?.name} ${result.targetCode}`
                   )
@@ -351,14 +440,21 @@ export function ConvertTab({
               </p>
             </div>
             <div className="p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#667982]">
-                {BOOKMAKER_MAP[result.targetBookmakerId] && (
-                  <BookmakerMark bookmaker={BOOKMAKER_MAP[result.targetBookmakerId]} size="sm" />
-                )}
-                <span className="truncate">{BOOKMAKER_MAP[result.targetBookmakerId]?.name} Odds</span>
+              <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#667982]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {BOOKMAKER_MAP[result.targetBookmakerId] && (
+                    <BookmakerMark bookmaker={BOOKMAKER_MAP[result.targetBookmakerId]} size="sm" />
+                  )}
+                  <span className="truncate">{BOOKMAKER_MAP[result.targetBookmakerId]?.name} Odds</span>
+                </div>
+                <LiveStatusBadge direction={totalDirection} isPaused={livePaused} />
               </div>
-              <p className="mt-1 font-mono text-[18px] font-bold text-[#06B6D4] tabular-nums">
-                {result.targetTotalOdds.toFixed(2)}
+              <p
+                className={`mt-1 font-mono text-[18px] font-bold tabular-nums transition-colors ${
+                  totalDirection === 'down' && !livePaused ? 'text-amber-300' : 'text-[#22D3EE]'
+                }`}
+              >
+                {liveTargetTotalOdds.toFixed(2)}
               </p>
             </div>
             <div className="p-3.5">
@@ -376,22 +472,42 @@ export function ConvertTab({
 
           {/* Matched Selections */}
           <div>
-            <h3 className="text-[13px] font-semibold text-[#EFF4F6] mb-2">
-              Matched Selections ({result.matchedSelections.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-[13px] font-semibold text-[#EFF4F6]">
+                  Matched Selections ({liveMatchedSelections.length})
+                </h3>
+                <LiveStatusBadge
+                  label="LIVE ODDS"
+                  direction={totalDirection}
+                  isPaused={livePaused}
+                />
+              </div>
+              <div className="flex items-center gap-2.5 text-[11px] text-[#667982] font-mono">
+                {lastTickAt && <span className="tabular-nums">Tick {lastTickAt}</span>}
+                <button
+                  type="button"
+                  onClick={() => setLivePaused((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1B262B] bg-[#0C1114] text-[#94A6AE] hover:text-[#EFF4F6] hover:border-[#26373E] transition-colors"
+                >
+                  {livePaused ? <Play className="h-3 w-3 text-[#22D3EE]" /> : <Pause className="h-3 w-3" />}
+                  <span>{livePaused ? 'Resume' : 'Pause'}</span>
+                </button>
+              </div>
+            </div>
             <div className="overflow-x-auto rounded-xl border border-[#1B262B]">
-              <table className="w-full text-left text-[13px]">
+              <table className="w-full min-w-[540px] text-left text-[13px]">
                 <thead className="bg-[#0C1114] text-[11px] text-[#667982] border-b border-[#1B262B]">
                   <tr>
-                    <th className="py-2.5 px-3.5 font-medium">Match / League</th>
-                    <th className="py-2.5 px-3.5 font-medium">Market</th>
-                    <th className="py-2.5 px-3 font-medium text-right">Src</th>
-                    <th className="py-2.5 px-3 font-medium text-right">Target</th>
-                    <th className="py-2.5 px-3.5 font-medium text-right">Diff</th>
+                    <th className="py-2.5 px-3.5 font-medium whitespace-nowrap">Match / League</th>
+                    <th className="py-2.5 px-3.5 font-medium whitespace-nowrap">Market</th>
+                    <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">Src</th>
+                    <th className="py-2.5 px-3.5 font-medium text-right whitespace-nowrap">Target (Live)</th>
+                    <th className="py-2.5 px-3.5 font-medium text-right whitespace-nowrap">Diff</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1B262B] bg-[#101619]">
-                  {result.matchedSelections.map(({ selection, sourceOdds, targetOdds, deltaPercent }) => (
+                  {liveMatchedSelections.map(({ selection, sourceOdds, liveOdds, deltaPercent, direction, seq }) => (
                     <tr key={selection.id} className="hover:bg-[#151D21]">
                       <td className="py-2.5 px-3.5">
                         <p className="font-medium text-[#EFF4F6]">
@@ -408,8 +524,30 @@ export function ConvertTab({
                       <td className="py-2.5 px-3 text-right font-mono text-[#94A6AE] tabular-nums">
                         {sourceOdds.toFixed(2)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#EFF4F6] tabular-nums">
-                        {targetOdds.toFixed(2)}
+                      <td
+                        key={`${selection.id}-${seq}`}
+                        className={`py-2.5 px-3 text-right font-mono font-semibold tabular-nums rounded-sm ${
+                          !livePaused && direction === 'up'
+                            ? 'animate-odds-up text-[#67E8F9]'
+                            : !livePaused && direction === 'down'
+                            ? 'animate-odds-down text-amber-300'
+                            : 'text-[#EFF4F6]'
+                        }`}
+                      >
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <LiveStatusBadge compact direction={direction} isPaused={livePaused} />
+                          <span>{liveOdds.toFixed(2)}</span>
+                          {direction !== 'live' && !livePaused && (
+                            <span
+                              className={`text-[9px] leading-none ${
+                                direction === 'up' ? 'text-[#22D3EE]' : 'text-amber-400'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {direction === 'up' ? '▲' : '▼'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td
                         className={`py-2.5 px-3.5 text-right font-mono text-[12px] tabular-nums ${

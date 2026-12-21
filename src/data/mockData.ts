@@ -135,9 +135,6 @@ export const INITIAL_LIVE_FEED: LiveConversionEntry[] = [
   { id: 'lf-3', sourceBookmakerId: 'sportybet', sourceCode: 'K9R4M2', targetBookmakerId: 'betking', targetCode: 'BK419P', selectionsCount: 6, secondsAgo: 21 },
   { id: 'lf-4', sourceBookmakerId: 'stake', sourceCode: 'ST88492A', targetBookmakerId: '1xbet', targetCode: 'X9P2K', selectionsCount: 5, secondsAgo: 35 },
   { id: 'lf-5', sourceBookmakerId: 'gokabet', sourceCode: 'GK219M', targetBookmakerId: 'bet9ja', targetCode: 'Z7T4P9M', selectionsCount: 11, secondsAgo: 48 },
-  { id: 'lf-6', sourceBookmakerId: 'betwinner', sourceCode: 'BW41C', targetBookmakerId: 'footballcom', targetCode: 'FC92PL', selectionsCount: 7, secondsAgo: 63 },
-  { id: 'lf-7', sourceBookmakerId: '22bet', sourceCode: '22B88R', targetBookmakerId: 'betpawa', targetCode: 'BP6182L', selectionsCount: 6, secondsAgo: 84 },
-  { id: 'lf-8', sourceBookmakerId: 'msport', sourceCode: 'MS402J', targetBookmakerId: 'betano', targetCode: 'BN7710Q', selectionsCount: 9, secondsAgo: 109 },
 ];
 
 export const SAFE_BET_TIERS: SafeBetTier[] = [

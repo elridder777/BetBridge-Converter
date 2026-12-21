@@ -6,28 +6,18 @@ export const AD_SLOT_META: Record<
   AdSlotId,
   { name: string; dimensions: string; estImpressions: string }
 > = {
-  'header-leaderboard': {
-    name: 'Top Header Leaderboard Banner',
-    dimensions: '970 × 90',
-    estImpressions: '48,000+ daily views',
-  },
-  'hero-leaderboard': {
-    name: 'Hero Leaderboard Banner',
-    dimensions: '728 × 90',
-    estImpressions: '42,000+ daily views',
-  },
   'left-sidebar': {
     name: 'Left Sidebar Spot',
     dimensions: '300 × 250',
     estImpressions: '28,500+ daily views',
   },
   'right-sidebar': {
-    name: 'Right Sidebar Spot',
+    name: 'Right Sidebar Spot (Below Support)',
     dimensions: '300 × 250',
     estImpressions: '31,000+ daily views',
   },
   'feed-native': {
-    name: 'Live Feed Native Row',
+    name: 'Live Feed Native Row (After 3rd)',
     dimensions: 'Fluid × 56',
     estImpressions: '36,200+ daily views',
   },
@@ -107,7 +97,7 @@ export function AdBookingModal({
                 Place an Ad Spot
               </h2>
               <p className="mt-0.5 text-[12px] text-[#94A6AE]">
-                Preview your banner live inside BetBridge or configure placement details.
+                Preview your banner live inside swapmyslip or configure placement details.
               </p>
             </div>
           </div>

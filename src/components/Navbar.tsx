@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Bell, Menu, User, X } from 'lucide-react';
-import type { PageRoute, UserProfile } from '../types';
+import type { PageRoute, SupportConfig, UserProfile } from '../types';
+import { BuyMeACoffeeButton } from './BuyMeACoffeeButton';
 
 interface NavbarProps {
   activeRoute: PageRoute;
   onNavigate: (route: PageRoute) => void;
   user: UserProfile;
   savedSlipsCount: number;
+  supportConfig: SupportConfig;
   onOpenAuth: (mode: 'login' | 'signup') => void;
   onOpenProfile: () => void;
 }
@@ -28,6 +30,7 @@ export function Navbar({
   onNavigate,
   user,
   savedSlipsCount,
+  supportConfig,
   onOpenAuth,
   onOpenProfile,
 }: NavbarProps) {
@@ -47,7 +50,7 @@ export function Navbar({
           type="button"
           onClick={() => handleNavClick('converter')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] rounded-md"
-          aria-label="BetBridge Home"
+          aria-label="swapmyslip Home"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#06B6D4]/15 border border-[#06B6D4]/30">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -67,7 +70,7 @@ export function Navbar({
             </svg>
           </span>
           <span className="text-[17px] font-bold tracking-tight text-[#EFF4F6]">
-            Bet<span className="text-[#06B6D4]">Bridge</span>
+            swapmy<span className="text-[#06B6D4]">slip</span>
           </span>
         </button>
 
@@ -100,7 +103,13 @@ export function Navbar({
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {supportConfig.enabled && (
+            <>
+              <BuyMeACoffeeButton config={supportConfig} variant="navbar" className="hidden xl:inline-flex" />
+              <BuyMeACoffeeButton config={supportConfig} variant="navbar-icon" className="hidden sm:inline-flex xl:hidden" />
+            </>
+          )}
           <button
             type="button"
             onClick={onOpenProfile}
@@ -177,6 +186,12 @@ export function Navbar({
               );
             })}
           </nav>
+
+          {supportConfig.enabled && (
+            <div className="mt-4 pt-4 border-t border-[#1B262B]">
+              <BuyMeACoffeeButton config={supportConfig} variant="sidebar" />
+            </div>
+          )}
 
           <div className="mt-4 pt-4 border-t border-[#1B262B] flex items-center gap-2">
             {user.isLoggedIn ? (

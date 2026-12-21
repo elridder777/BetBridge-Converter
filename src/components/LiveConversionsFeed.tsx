@@ -27,6 +27,7 @@ export function LiveConversionsFeed({
   onClearAdPlacement,
 }: LiveConversionsFeedProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const visibleEntries = entries.slice(0, 5);
 
   const handleCopy = (id: string, code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
@@ -49,12 +50,12 @@ export function LiveConversionsFeed({
           </p>
         </div>
         <span className="text-[12px] font-mono text-[#94A6AE] tabular-nums">
-          {entries.length} recent routes
+          {visibleEntries.length} recent routes
         </span>
       </div>
 
       <div className="divide-y divide-[#1B262B]">
-        {entries.map((entry, idx) => {
+        {visibleEntries.map((entry, idx) => {
           const src = BOOKMAKER_MAP[entry.sourceBookmakerId];
           const dst = BOOKMAKER_MAP[entry.targetBookmakerId];
           if (!src || !dst) return null;

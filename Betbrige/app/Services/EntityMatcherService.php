@@ -52,13 +52,14 @@ class EntityMatcherService
             return ['team_id' => $alias->id, 'canonical_name' => $alias->canonical_name, 'confidence' => 0.99];
         }
 
-        // Stage 2: pg_trgm similarity restricted to identical squad_category (prevents U21/Women false merges)
+        // Stage 2: MySQL 8 FULLTEXT candidate fetch restricted to identical squad_category (prevents U21/Women false merges)
         $candidates = DB::select(
-            "SELECT id, canonical_name, similarity(normalized_name, ?) AS sim
+            "SELECT id, canonical_name, normalized_name,
+                    MATCH(normalized_name) AGAINST (? IN NATURAL LANGUAGE MODE) AS ft_score
              FROM teams
-             WHERE sport_id = ? AND squad_category = ?::squad_category
-             ORDER BY sim DESC
-             LIMIT 2",
+             WHERE sport_id = ? AND squad_category = ?
+             ORDER BY ft_score DESC
+             LIMIT 10",
             [$norm, $sportId, $squad]
         );
 
@@ -66,13 +67,25 @@ class EntityMatcherService
             return null;
         }
 
-        $best = (float) $candidates[0]->sim;
-        $second = isset($candidates[1]) ? (float) $candidates[1]->sim : 0.0;
+        // Re-rank with normalized character similarity (0.00..1.00)
+        $scored = [];
+        foreach ($candidates as $row) {
+            similar_text($norm, (string) $row->normalized_name, $pct);
+            $scored[] = [
+                'team_id' => $row->id,
+                'canonical_name' => $row->canonical_name,
+                'sim' => $pct / 100.0,
+            ];
+        }
+        usort($scored, fn ($a, $b) => $b['sim'] <=> $a['sim']);
+
+        $best = $scored[0]['sim'];
+        $second = $scored[1]['sim'] ?? 0.0;
 
         if ($best >= 0.86 && ($best - $second) >= 0.10) {
             return [
-                'team_id' => $candidates[0]->id,
-                'canonical_name' => $candidates[0]->canonical_name,
+                'team_id' => $scored[0]['team_id'],
+                'canonical_name' => $scored[0]['canonical_name'],
                 'confidence' => round($best, 3),
             ];
         }

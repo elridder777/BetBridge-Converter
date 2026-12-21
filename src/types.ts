@@ -221,10 +221,8 @@ export interface AppToast {
 }
 
 export type AdSlotId =
-  | 'header-leaderboard'
   | 'left-sidebar'
   | 'right-sidebar'
-  | 'hero-leaderboard'
   | 'feed-native'
   | 'safebets-leaderboard'
   | 'predictions-leaderboard';
@@ -237,3 +235,36 @@ export interface CustomAdPlacement {
   targetUrl: string;
   updatedAt: string;
 }
+
+export interface StoredConvertedCode {
+  id: string;
+  sourceCode: string;
+  sourceBookmakerId: string;
+  targetCode: string;
+  targetBookmakerId: string;
+  matchedCount: number;
+  skippedCount: number;
+  sourceTotalOdds: number;
+  targetTotalOdds: number;
+  durationMs: number;
+  status: 'COMPLETED' | 'PARTIAL' | 'FAILED';
+  channel: 'WEB' | 'API' | 'TELEGRAM' | 'OCR';
+  createdAt: string;
+}
+
+export interface ConversionStats {
+  totalConvertedCodes: number;
+  convertedToday: number;
+  totalMatchedLegs: number;
+  activeBookmakers: number;
+}
+
+export interface SupportConfig {
+  enabled: boolean;
+  url: string;
+  buttonLabel: string;
+  cardTitle: string;
+  cardDescription: string;
+  updatedAt: string;
+}
+

@@ -45,12 +45,12 @@ const PLANS: Array<{
     tier: 'Pro',
     tagline: 'For disciplined syndicate & bankroll bettors',
     price: '₦0',
-    note: 'Unlocked free for all users on BetBridge',
+    note: 'Unlocked free for all users on swapmyslip',
     highlight: true,
     features: [
       'Everything in Weekly',
       'All 6 Safe Bets tiers including 50 & 100+ Odds',
-      'Priority Telegram Bot alerts (@BetBridgeBot)',
+      'Priority Telegram Bot alerts (@swapmyslipBot)',
       'Bankroll tracker with Half-Kelly sizing',
       'Developer REST API playground access',
       'Custom push alert routing & instant slip drops',
@@ -67,7 +67,7 @@ export function PricingView({ currentPlan, onSelectPlan }: PricingViewProps) {
           Totally Free For All Bettors
         </h1>
         <p className="text-[14px] text-[#94A6AE] leading-relaxed">
-          Every BetBridge tool — code conversion, OCR, Slip Optimiser, push alerts, and all 6 Safe Bets tiers — is free to use. Switch tiers anytime to preview how locked/unlocked Safe Bets states behave.
+          Every swapmyslip tool — code conversion, OCR, Slip Optimiser, push alerts, and all 6 Safe Bets tiers — is free to use. Switch tiers anytime to preview how locked/unlocked Safe Bets states behave.
         </p>
       </div>
 

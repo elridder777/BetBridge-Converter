@@ -59,6 +59,32 @@
   background: #26373E;
 }
 
+@keyframes odds-flash-up {
+  0% {
+    background-color: rgba(6, 182, 212, 0.22);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes odds-flash-down {
+  0% {
+    background-color: rgba(245, 158, 11, 0.2);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.animate-odds-up {
+  animation: odds-flash-up 1.1s ease-out;
+}
+
+.animate-odds-down {
+  animation: odds-flash-down 1.1s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
