@@ -5,6 +5,7 @@ import {
   Bot,
   Coffee,
   CreditCard,
+  ExternalLink,
   Layers,
   ScanText,
   Search,
@@ -15,16 +16,19 @@ import {
 } from 'lucide-react';
 import { BOOKMAKERS } from '../data/mockData';
 import type {
-  AdSlotId,
+  BookmakerAffiliateConfig,
   ConversionResult,
   ConversionStats,
   CustomAdPlacement,
   LiveConversionEntry,
   PageRoute,
   Selection,
+  SiteContentConfig,
   SupportConfig,
   ToolTab,
+  AdSlotId,
 } from '../types';
+import { resolveAffiliateUrl } from '../utils/affiliates';
 import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
 import { BuyMeACoffeeButton } from './BuyMeACoffeeButton';
@@ -53,10 +57,11 @@ interface ConverterWorkspaceProps {
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
   autoTriggerKey: number;
   adPlacements: Partial<Record<AdSlotId, CustomAdPlacement>>;
-  onBookAdSlot: (slotId: AdSlotId) => void;
-  onClearAdPlacement: (slotId: AdSlotId) => void;
   conversionStats: ConversionStats;
   supportConfig: SupportConfig;
+  siteConfig: SiteContentConfig;
+  affiliateMap: Record<string, BookmakerAffiliateConfig>;
+  onAffiliateClick: (bookmakerId: string) => void;
 }
 
 const TOOL_TABS: Array<{ id: ToolTab; label: string; badge?: string; icon: React.ReactNode }> = [
@@ -85,10 +90,11 @@ export function ConverterWorkspace({
   onNotify,
   autoTriggerKey,
   adPlacements,
-  onBookAdSlot,
-  onClearAdPlacement,
   conversionStats,
   supportConfig,
+  siteConfig,
+  affiliateMap,
+  onAffiliateClick,
 }: ConverterWorkspaceProps) {
   const handleBookmakerBadgeClick = (id: string) => {
     const clicked = BOOKMAKERS.find((b) => b.id === id);
@@ -109,7 +115,7 @@ export function ConverterWorkspace({
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
+    <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 pt-8 lg:pt-10 pb-2">
       {/* 3-Column Hero Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)_264px] gap-6 items-start">
         {/* LEFT SIDEBAR: Platform Stats + Sponsor Slots */}
@@ -148,46 +154,48 @@ export function ConverterWorkspace({
             </dl>
           </div>
 
-          {/* Telegram Bot Integration Promo (replaced Featured Partner card) */}
-          <div className="rounded-xl border border-[#06B6D4]/30 bg-gradient-to-b from-[#06B6D4]/[0.08] to-[#101619] p-5 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4] shrink-0">
-                <Bot className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-[14px] font-semibold text-[#EFF4F6]">Telegram Bot</h2>
-                <p className="text-[11px] font-mono text-[#22D3EE]">@swapmyslipBot</p>
+          {/* Telegram Bot Integration Promo (admin-editable) */}
+          {siteConfig.telegramEnabled && (
+            <div className="rounded-xl border border-[#06B6D4]/30 bg-gradient-to-b from-[#06B6D4]/[0.08] to-[#101619] p-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4] shrink-0">
+                  <Bot className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-[14px] font-semibold text-[#EFF4F6]">{siteConfig.telegramTitle}</h2>
+                  <p className="text-[11px] font-mono text-[#22D3EE]">{siteConfig.telegramHandle}</p>
+                </div>
+              </div>
+              <p className="text-[13px] text-[#94A6AE] leading-relaxed">
+                {siteConfig.telegramDescription}
+              </p>
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(siteConfig.telegramHandle).catch(() => {});
+                    onNotify(
+                      'Telegram Bot Copied',
+                      `Open Telegram and message ${siteConfig.telegramHandle} to convert slips directly in chat.`,
+                      'emerald'
+                    );
+                  }}
+                  className="w-full h-10 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{siteConfig.telegramButtonLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="w-full h-9 rounded-lg border border-[#1B262B] bg-[#0C1114] hover:border-[#26373E] text-[12px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Push Alert Settings</span>
+                </button>
               </div>
             </div>
-            <p className="text-[13px] text-[#94A6AE] leading-relaxed">
-              Forward any booking code or bet slip screenshot in Telegram to convert instantly and receive live match score & prediction alerts.
-            </p>
-            <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText('@swapmyslipBot').catch(() => {});
-                  onNotify(
-                    'Telegram Bot Copied',
-                    'Open Telegram and message @swapmyslipBot to convert slips directly in chat.',
-                    'emerald'
-                  );
-                }}
-                className="w-full h-10 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>Copy @swapmyslipBot</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                className="w-full h-9 rounded-lg border border-[#1B262B] bg-[#0C1114] hover:border-[#26373E] text-[12px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Bell className="h-3.5 w-3.5" />
-                <span>Push Alert Settings</span>
-              </button>
-            </div>
-          </div>
+          )}
 
           <AdPlacementSlot
             slotId="left-sidebar"
@@ -195,8 +203,6 @@ export function ConverterWorkspace({
             dimensions="300 × 250"
             label="Ad Slot"
             placement={adPlacements['left-sidebar']}
-            onBookSlot={onBookAdSlot}
-            onClearPlacement={onClearAdPlacement}
           />
         </aside>
 
@@ -204,10 +210,10 @@ export function ConverterWorkspace({
         <div className="order-1 lg:order-2 space-y-5 min-w-0">
           <div className="text-center lg:text-left space-y-2">
             <h1 className="text-[clamp(1.9rem,3.6vw,2.75rem)] font-extrabold tracking-tight text-[#EFF4F6] leading-[1.12] [text-wrap:balance]">
-              Free Bet Code Converter
+              {siteConfig.heroTitle}
             </h1>
             <p className="text-[15px] text-[#94A6AE] max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-              Instantly convert, merge, inspect, and extract booking codes across 19 bookmakers in Nigeria, Ghana, Kenya, and international markets. Totally free for everyone.
+              {siteConfig.heroSubtitle}
             </p>
           </div>
 
@@ -221,23 +227,54 @@ export function ConverterWorkspace({
                 Supported Bookmakers ({BOOKMAKERS.length})
               </span>
               <span className="text-[11px] text-[#667982]">
-                Click to set target · Gokabet & Stake are source-only
+                Click to visit partner link or select · Gokabet & Stake are source-only
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {BOOKMAKERS.map((bookie) => {
                 const isSource = bookie.id === sourceBookmakerId;
                 const isTarget = bookie.id === targetBookmakerId;
+                const affCfg = affiliateMap[bookie.id];
+                const referralUrl = resolveAffiliateUrl(affCfg, bookie.id);
+                const badgeClass = `inline-flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-[11px] sm:text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                  isSource || isTarget
+                    ? 'border-[#06B6D4]/60 bg-[#06B6D4]/10 text-[#EFF4F6]'
+                    : referralUrl
+                    ? 'border-[#06B6D4]/30 bg-[#080B0D] text-[#EFF4F6] hover:border-[#06B6D4]/70 hover:bg-[#06B6D4]/10'
+                    : 'border-[#1B262B] bg-[#080B0D] text-[#94A6AE] hover:text-[#EFF4F6] hover:border-[#26373E]'
+                }`;
+
+                if (referralUrl) {
+                  return (
+                    <a
+                      key={bookie.id}
+                      href={referralUrl}
+                      target="_blank"
+                      rel="noopener noreferrer sponsored"
+                      onClick={() => onAffiliateClick(bookie.id)}
+                      className={badgeClass}
+                      title={
+                        affCfg?.affiliateCode
+                          ? `Visit ${bookie.name} (ref: ${affCfg.affiliateCode})`
+                          : `Visit ${bookie.name}`
+                      }
+                    >
+                      <BookmakerMark bookmaker={bookie} size="sm" />
+                      <span>{bookie.name}</span>
+                      {bookie.sourceOnly && (
+                        <span className="text-[10px] text-[#667982] font-normal">src</span>
+                      )}
+                      <ExternalLink className="h-2.5 w-2.5 text-[#22D3EE] shrink-0" aria-hidden="true" />
+                    </a>
+                  );
+                }
+
                 return (
                   <button
                     key={bookie.id}
                     type="button"
                     onClick={() => handleBookmakerBadgeClick(bookie.id)}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-[11px] sm:text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
-                      isSource || isTarget
-                        ? 'border-[#06B6D4]/60 bg-[#06B6D4]/10 text-[#EFF4F6]'
-                        : 'border-[#1B262B] bg-[#080B0D] text-[#94A6AE] hover:text-[#EFF4F6] hover:border-[#26373E]'
-                    }`}
+                    className={badgeClass}
                     title={
                       bookie.sourceOnly
                         ? `${bookie.name} (source-only)`
@@ -304,6 +341,7 @@ export function ConverterWorkspace({
                   onSendToOptimiser={onSendToOptimiser}
                   onNotify={onNotify}
                   autoTriggerKey={autoTriggerKey}
+                  liveOddsBadgeEnabled={siteConfig.liveOddsBadgeEnabled}
                 />
               )}
 
@@ -400,8 +438,6 @@ export function ConverterWorkspace({
             dimensions="300 × 250"
             label="Ad Slot"
             placement={adPlacements['right-sidebar']}
-            onBookSlot={onBookAdSlot}
-            onClearPlacement={onClearAdPlacement}
           />
         </aside>
       </div>
@@ -411,8 +447,6 @@ export function ConverterWorkspace({
         entries={liveFeed}
         onLoadCode={onLoadFromFeed}
         feedAdPlacement={adPlacements['feed-native']}
-        onBookAdSlot={onBookAdSlot}
-        onClearAdPlacement={onClearAdPlacement}
       />
     </div>
   );

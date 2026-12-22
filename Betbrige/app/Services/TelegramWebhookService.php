@@ -16,6 +16,12 @@ class TelegramWebhookService
     public function parseCommand(string $text): ?array
     {
         $trimmed = trim($text);
+        if (preg_match('/^\/(start|help)\b/i', $trimmed)) {
+            return [
+                'action' => 'help',
+                'reply' => 'Welcome to @swapmyslipBot! Send /convert <source> <code> <target> (e.g. /convert bet9ja 58CFLYL sportybet) to convert instantly.',
+            ];
+        }
         if (preg_match('/^\/convert\s+([a-z0-9]+)\s+([a-z0-9]+)\s+([a-z0-9]+)$/i', $trimmed, $m)) {
             return [
                 'action' => 'convert',

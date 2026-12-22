@@ -99,6 +99,10 @@ CREATE TABLE IF NOT EXISTS `bookmakers` (
   `supports_merge` TINYINT(1) NOT NULL DEFAULT 1,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `circuit_state` ENUM('CLOSED', 'HALF_OPEN', 'OPEN') NOT NULL DEFAULT 'CLOSED',
+  `affiliate_code` VARCHAR(64) NULL,
+  `referral_url` VARCHAR(512) NULL,
+  `affiliate_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  `affiliate_clicks` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `conversions_count` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
@@ -265,12 +269,54 @@ CREATE TABLE IF NOT EXISTS `site_settings` (
 
 INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES
 ('max_ads_per_page', '3'),
+('live_feed_limit', '5'),
+('live_feed_ad_after_row', '3'),
+('live_odds_badge_enabled', '1'),
 ('buy_me_a_coffee_enabled', '1'),
 ('buy_me_a_coffee_url', 'https://buymeacoffee.com/swapmyslip'),
 ('buy_me_a_coffee_label', 'Buy Me a Coffee'),
 ('buy_me_a_coffee_title', 'Support SwapMySlip'),
-('buy_me_a_coffee_description', 'SwapMySlip is totally free for every bettor. Support server costs & new bookmaker routes with a coffee.')
+('buy_me_a_coffee_description', 'SwapMySlip is totally free for every bettor. Support server costs & new bookmaker routes with a coffee.'),
+('contact_email', 'support@swapmyslip.app'),
+('contact_whatsapp_url', 'https://wa.me/2348000000000'),
+('contact_telegram_url', 'https://t.me/swapmyslipBot'),
+('social_x_url', 'https://x.com/swapmyslip'),
+('social_instagram_url', 'https://instagram.com/swapmyslip'),
+('social_facebook_url', 'https://facebook.com/swapmyslip'),
+('site_brand_prefix', 'SwapMy'),
+('site_brand_accent', 'Slip'),
+('site_hero_title', 'Free Bet Code Converter'),
+('site_hero_subtitle', 'Instantly convert, merge, inspect, and extract booking codes across 19 bookmakers in Nigeria, Ghana, Kenya, and international markets. Totally free for everyone.'),
+('site_footer_tagline', 'Nigeria, Ghana, Kenya & International'),
+('site_footer_disclaimer', '18+ Please bet responsibly'),
+('telegram_card_enabled', '1'),
+('telegram_card_title', 'Telegram Bot'),
+('telegram_card_handle', '@swapmyslipBot'),
+('telegram_card_url', 'https://t.me/swapmyslipBot'),
+('telegram_card_description', 'Forward any booking code or bet slip screenshot in Telegram to convert instantly and receive live match score & prediction alerts.'),
+('telegram_card_button_label', 'Copy @swapmyslipBot')
 ON DUPLICATE KEY UPDATE `setting_key` = `setting_key`;
+
+CREATE TABLE IF NOT EXISTS `admin_users` (
+  `id` CHAR(36) NOT NULL,
+  `email` VARCHAR(160) NOT NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_admin_users_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `admin_sessions` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `token_hash` CHAR(64) NOT NULL,
+  `email` VARCHAR(160) NOT NULL,
+  `expires_at` DATETIME(3) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_admin_sessions_token` (`token_hash`),
+  KEY `idx_admin_sessions_exp` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `audit_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

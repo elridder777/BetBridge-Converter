@@ -9,6 +9,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  LogOut,
   Megaphone,
   RefreshCw,
   ScanText,
@@ -37,10 +38,23 @@ import {
   type JobStatus,
 } from '../data/adminData';
 import { AD_SLOT_META } from './AdBookingModal';
+import { AdminAffiliatesPanel } from './AdminAffiliatesPanel';
+import { AdminSiteSettings } from './AdminSiteSettings';
+import { AdminSocialSettings } from './AdminSocialSettings';
 import { AdminSupportSettings } from './AdminSupportSettings';
 import { BOOKMAKER_MAP } from '../data/mockData';
 import { BookmakerMark } from './BookmakerBadge';
-import type { AdSlotId, ConversionStats, CustomAdPlacement, PlanTier, StoredConvertedCode, SupportConfig } from '../types';
+import type {
+  AdSlotId,
+  BookmakerAffiliateConfig,
+  ConversionStats,
+  CustomAdPlacement,
+  PlanTier,
+  SiteContentConfig,
+  SocialContactConfig,
+  StoredConvertedCode,
+  SupportConfig,
+} from '../types';
 
 type AdminTab =
   | 'overview'
@@ -63,14 +77,25 @@ interface AdminDashboardViewProps {
   supportConfig: SupportConfig;
   onSaveSupportConfig: (next: SupportConfig) => void;
   onResetSupportConfig: () => void;
+  affiliateMap: Record<string, BookmakerAffiliateConfig>;
+  onSaveAffiliate: (config: BookmakerAffiliateConfig) => void;
+  onResetAffiliate: (bookmakerId: string) => void;
+  socialConfig: SocialContactConfig;
+  onSaveSocialConfig: (next: SocialContactConfig) => Promise<void> | void;
+  onResetSocialConfig: () => Promise<void> | void;
+  siteConfig: SiteContentConfig;
+  onSaveSiteConfig: (next: SiteContentConfig) => Promise<void> | void;
+  onResetSiteConfig: () => Promise<void> | void;
+  adminEmail: string;
+  onLogout: () => void;
 }
 
 const ADMIN_TABS: Array<{ id: AdminTab; label: string; icon: typeof Activity }> = [
   { id: 'overview', label: 'Overview', icon: Activity },
+  { id: 'support', label: 'Site & Socials', icon: Coffee },
   { id: 'bookmakers', label: 'Bookmakers', icon: SlidersHorizontal },
-  { id: 'users', label: 'Users & Quotas', icon: Users },
   { id: 'ads', label: 'Ads & Sponsors', icon: Megaphone },
-  { id: 'support', label: 'Support & Coffee', icon: Coffee },
+  { id: 'users', label: 'Users & Quotas', icon: Users },
   { id: 'jobs', label: 'Jobs & Queues', icon: RefreshCw },
   { id: 'ocr', label: 'OCR Review', icon: ScanText },
   { id: 'security', label: 'Audit & Security', icon: ShieldCheck },
@@ -87,6 +112,17 @@ export function AdminDashboardView({
   supportConfig,
   onSaveSupportConfig,
   onResetSupportConfig,
+  affiliateMap,
+  onSaveAffiliate,
+  onResetAffiliate,
+  socialConfig,
+  onSaveSocialConfig,
+  onResetSocialConfig,
+  siteConfig,
+  onSaveSiteConfig,
+  onResetSiteConfig,
+  adminEmail,
+  onLogout,
 }: AdminDashboardViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [bookmakers, setBookmakers] = useState<AdminBookmakerConfig[]>(INITIAL_ADMIN_BOOKMAKERS);
@@ -280,7 +316,7 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[12px] font-mono text-[#94A6AE]">
+        <div className="flex flex-wrap items-center gap-2.5 text-[12px] font-mono text-[#94A6AE]">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#1B262B] bg-[#101619]">
             <span className={`h-2 w-2 rounded-full ${stats.openCircuits > 0 ? 'bg-amber-400' : 'bg-[#06B6D4]'}`} />
             <span className="tabular-nums text-[#EFF4F6]">{stats.activeBookmakers}/19</span>
@@ -290,6 +326,15 @@ export function AdminDashboardView({
             <span className="tabular-nums text-[#22D3EE]">{stats.bookedSlots}/{stats.totalSlots}</span>
             <span>Ad Slots Live</span>
           </span>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[#1B262B] bg-[#101619] hover:border-rose-500/40 hover:text-rose-300 text-[#C7D3D8] font-sans text-[12px] font-medium transition-colors"
+            title={`Signed in as ${adminEmail}`}
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
         </div>
       </div>
 
@@ -484,9 +529,25 @@ export function AdminDashboardView({
 
                 <div className="py-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="font-medium text-[#EFF4F6]">Buy Me a Coffee Link</p>
+                    <p className="font-medium text-[#EFF4F6]">Affiliate Referral Codes</p>
                     <p className="text-[12px] text-[#94A6AE]">
-                      {supportConfig.enabled ? 'Active on Header, Home & Footer' : 'Currently hidden from users'}
+                      {Object.values(affiliateMap).filter((a) => a.enabled && (a.affiliateCode || a.referralUrl)).length} of 19 bookmakers linked
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('bookmakers')}
+                    className="text-[12px] font-medium text-[#22D3EE] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Edit Codes
+                  </button>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-[#EFF4F6]">Buy Me a Coffee & Socials</p>
+                    <p className="text-[12px] text-[#94A6AE]">
+                      {supportConfig.enabled ? 'Active on Header, Home & Footer' : 'Coffee button hidden'}
                     </p>
                   </div>
                   <button
@@ -575,7 +636,13 @@ export function AdminDashboardView({
 
       {/* TAB: BOOKMAKERS & CAPABILITIES */}
       {activeTab === 'bookmakers' && (
-        <div className="rounded-xl border border-[#1B262B] bg-[#101619] overflow-hidden">
+        <div className="space-y-6">
+          <AdminAffiliatesPanel
+            affiliateMap={affiliateMap}
+            onSaveAffiliate={onSaveAffiliate}
+            onResetAffiliate={onResetAffiliate}
+          />
+          <div className="rounded-xl border border-[#1B262B] bg-[#101619] overflow-hidden">
           <div className="p-5 border-b border-[#1B262B] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-[16px] font-semibold text-[#EFF4F6]">Bookmaker Routing & Circuit Breakers</h2>
@@ -673,6 +740,7 @@ export function AdminDashboardView({
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
@@ -885,13 +953,25 @@ export function AdminDashboardView({
         </div>
       )}
 
-      {/* TAB: SUPPORT & BUY ME A COFFEE */}
+      {/* TAB: SITE CONTENT, SOCIAL LINKS & BUY ME A COFFEE */}
       {activeTab === 'support' && (
-        <AdminSupportSettings
-          config={supportConfig}
-          onSave={onSaveSupportConfig}
-          onReset={onResetSupportConfig}
-        />
+        <div className="space-y-6">
+          <AdminSiteSettings
+            config={siteConfig}
+            onSave={onSaveSiteConfig}
+            onReset={onResetSiteConfig}
+          />
+          <AdminSocialSettings
+            config={socialConfig}
+            onSave={onSaveSocialConfig}
+            onReset={onResetSocialConfig}
+          />
+          <AdminSupportSettings
+            config={supportConfig}
+            onSave={onSaveSupportConfig}
+            onReset={onResetSupportConfig}
+          />
+        </div>
       )}
 
       {/* TAB: CONVERSION JOBS & QUEUES */}

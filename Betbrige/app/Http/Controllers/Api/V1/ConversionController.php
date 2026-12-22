@@ -77,7 +77,7 @@ class ConversionController
 
     public function publicFeed(): JsonResponse
     {
-        // PII-scrubbed, SWR cached for 5 seconds
+        // PII-scrubbed, SWR cached for 5 seconds, capped at 5 recent routes
         $rows = Cache::remember('public_feed:latest', 5, function () {
             return DB::table('conversion_jobs as cj')
                 ->join('bookmakers as src', 'src.id', '=', 'cj.source_bookmaker_id')
@@ -85,7 +85,7 @@ class ConversionController
                 ->where('cj.is_anonymized_public', true)
                 ->whereIn('cj.status', ['COMPLETED', 'PARTIAL'])
                 ->orderByDesc('cj.created_at')
-                ->limit(20)
+                ->limit(5)
                 ->select([
                     'cj.id',
                     'src.code as source_bookmaker',
@@ -98,6 +98,11 @@ class ConversionController
                 ->get();
         });
 
-        return response()->json(['data' => $rows]);
+        return response()->json([
+            'limit' => 5,
+            'ad_after_row' => 3,
+            'live_odds_badge' => (bool) config('betbridge.live_odds_badge.enabled', true),
+            'data' => $rows,
+        ]);
     }
 }

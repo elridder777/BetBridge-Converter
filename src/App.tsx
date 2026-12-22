@@ -5,9 +5,11 @@ import {
   SAFE_BET_TIERS,
 } from './data/mockData';
 import type {
+  AdminAuthStatus,
   AdSlotId,
   AppToast,
   BankrollEntry,
+  BookmakerAffiliateConfig,
   ConversionResult,
   CurrencyCode,
   CustomAdPlacement,
@@ -17,12 +19,20 @@ import type {
   PlanTier,
   SavedSlip,
   Selection,
+  SiteContentConfig,
+  SocialContactConfig,
   StoredConvertedCode,
   SupportConfig,
   ToolTab,
   UserProfile,
 } from './types';
 import { DEFAULT_SUPPORT_CONFIG, normalizeSupportConfig } from './utils/support';
+import {
+  DEFAULT_SOCIAL_CONFIG,
+  normalizeAffiliateMap,
+  normalizeSocialConfig,
+} from './utils/affiliates';
+import { DEFAULT_SITE_CONTENT, normalizeSiteContent } from './utils/siteContent';
 import { Navbar } from './components/Navbar';
 import { ConverterWorkspace } from './components/ConverterWorkspace';
 import { SafeBetsView } from './components/SafeBetsView';
@@ -33,11 +43,12 @@ import { BankrollView } from './components/BankrollView';
 import { PricingView } from './components/PricingView';
 import { ApiDocsView } from './components/ApiDocsView';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AdminAuthGate } from './components/AdminAuthGate';
 import { AuthModal } from './components/AuthModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { ToastStack } from './components/ToastStack';
 import { AdBookingModal } from './components/AdBookingModal';
-import { BuyMeACoffeeButton } from './components/BuyMeACoffeeButton';
+import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
   user: 'betbridge_user_v1',
@@ -46,7 +57,17 @@ const STORAGE_KEYS = {
   adPlacements: 'betbridge_ad_placements_v1',
   convertedCodes: 'betbridge_converted_codes_v1',
   supportConfig: 'betbridge_support_config_v1',
+  affiliates: 'betbridge_affiliates_v1',
+  socialConfig: 'betbridge_social_config_v1',
 };
+
+function isAdminLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const hash = window.location.hash.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return path === '/admin' || hash === '#admin' || hash === '#/admin' || params.get('page') === 'admin';
+}
 
 const SEEDED_CONVERTED_CODES: StoredConvertedCode[] = [
   { id: 'conv_seed_001', sourceBookmakerId: '1xbet', sourceCode: '8EDK2', targetBookmakerId: 'sportybet', targetCode: 'QGF38Q', matchedCount: 20, skippedCount: 0, sourceTotalOdds: 84.5, targetTotalOdds: 82.9, durationMs: 1420, status: 'COMPLETED', channel: 'WEB', createdAt: new Date(Date.now() - 60000).toISOString() },
@@ -89,7 +110,9 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeRoute, setActiveRoute] = useState<PageRoute>('converter');
+  const [activeRoute, setActiveRoute] = useState<PageRoute>(() =>
+    isAdminLocation() ? 'admin' : 'converter'
+  );
   const [activeToolTab, setActiveToolTab] = useState<ToolTab>('convert');
 
   // Shared Converter state
@@ -140,6 +163,108 @@ export default function App() {
       readStorage<Partial<SupportConfig>>(STORAGE_KEYS.supportConfig, DEFAULT_SUPPORT_CONFIG)
     )
   );
+  const [affiliateMap, setAffiliateMap] = useState<Record<string, BookmakerAffiliateConfig>>(() =>
+    normalizeAffiliateMap(
+      readStorage<Record<string, Partial<BookmakerAffiliateConfig>>>(STORAGE_KEYS.affiliates, {})
+    )
+  );
+  const [socialConfig, setSocialConfig] = useState<SocialContactConfig>(() =>
+    normalizeSocialConfig(
+      readStorage<Partial<SocialContactConfig>>(STORAGE_KEYS.socialConfig, DEFAULT_SOCIAL_CONFIG)
+    )
+  );
+  const [siteConfig, setSiteConfig] = useState<SiteContentConfig>(DEFAULT_SITE_CONTENT);
+
+  // In-memory web admin session (never persisted to localStorage/sessionStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminEmail, setAdminEmail] = useState<string>('');
+  const [adminAuthMode, setAdminAuthMode] = useState<AdminAuthStatus['mode']>('unclaimed');
+  const [adminAuthLoading, setAdminAuthLoading] = useState<boolean>(false);
+
+  // Hydrate public read-only website config from the server
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (data.siteConfig) setSiteConfig(normalizeSiteContent(data.siteConfig));
+        if (data.socialConfig) setSocialConfig(normalizeSocialConfig(data.socialConfig));
+        if (data.supportConfig) setSupportConfig(normalizeSupportConfig(data.supportConfig));
+        if (data.affiliateMap && typeof data.affiliateMap === 'object') {
+          setAffiliateMap(normalizeAffiliateMap(data.affiliateMap));
+        }
+        if (data.adPlacements && typeof data.adPlacements === 'object') {
+          setAdPlacements(data.adPlacements);
+        }
+      })
+      .catch(() => {
+        // Keep bundled/default config when server endpoint is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Check web admin auth state whenever entering the Admin route
+  useEffect(() => {
+    if (activeRoute !== 'admin') return;
+    let active = true;
+    setAdminAuthLoading(true);
+    const headers: Record<string, string> = {};
+    if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
+    fetch('/api/admin/status', { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AdminAuthStatus | null) => {
+        if (!active || !data) return;
+        setAdminAuthMode(data.mode);
+        if (!data.authenticated && adminToken) {
+          setAdminToken(null);
+          setAdminEmail('');
+        } else if (data.authenticated && data.email) {
+          setAdminEmail(data.email);
+        }
+      })
+      .catch(() => {
+        // leave current state
+      })
+      .finally(() => {
+        if (active) setAdminAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeRoute, adminToken]);
+
+  useEffect(() => {
+    const syncAdminFromUrl = () => {
+      if (isAdminLocation()) {
+        setActiveRoute('admin');
+      }
+    };
+    window.addEventListener('hashchange', syncAdminFromUrl);
+    window.addEventListener('popstate', syncAdminFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncAdminFromUrl);
+      window.removeEventListener('popstate', syncAdminFromUrl);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.affiliates, JSON.stringify(affiliateMap));
+    } catch {
+      // ignore
+    }
+  }, [affiliateMap]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.socialConfig, JSON.stringify(socialConfig));
+    } catch {
+      // ignore
+    }
+  }, [socialConfig]);
 
   useEffect(() => {
     try {
@@ -330,50 +455,205 @@ export default function App() {
     notify(title, message, 'sky');
   };
 
-  const handleSaveAdPlacement = (placement: CustomAdPlacement) => {
-    setAdPlacements((prev) => ({ ...prev, [placement.slotId]: placement }));
-    setAdModalSlot(null);
-    notify(
-      'Ad Placement Live',
-      `"${placement.brandName}" is now previewing in the ${placement.slotId} slot.`,
-      'emerald'
-    );
+  const adminHeaders = useCallback((): Record<string, string> => {
+    const h: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (adminToken) h.Authorization = `Bearer ${adminToken}`;
+    return h;
+  }, [adminToken]);
+
+  const adminRequest = useCallback(
+    async (url: string, options: RequestInit = {}) => {
+      const res = await fetch(url, {
+        ...options,
+        headers: { ...adminHeaders(), ...(options.headers || {}) },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setAdminToken(null);
+        setAdminEmail('');
+        notify('Session Expired', 'Please sign in again to save admin changes.', 'amber');
+        throw new Error(data?.error || 'Web admin sign-in is required.');
+      }
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to save changes.');
+      }
+      return data;
+    },
+    [adminHeaders, notify]
+  );
+
+  const handleSaveAdPlacement = async (placement: CustomAdPlacement) => {
+    try {
+      const data = await adminRequest(`/api/admin/ads/${encodeURIComponent(placement.slotId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(placement),
+      });
+      const saved = (data?.placement || placement) as CustomAdPlacement;
+      setAdPlacements((prev) => ({ ...prev, [saved.slotId]: saved }));
+      setAdModalSlot(null);
+      notify(
+        'Ad Placement Live',
+        `"${saved.brandName}" is now live in the ${saved.slotId} slot.`,
+        'emerald'
+      );
+    } catch (err) {
+      notify('Could Not Publish Ad', err instanceof Error ? err.message : 'Save failed.', 'rose');
+    }
   };
 
-  const handleClearAdPlacement = (slotId: AdSlotId) => {
-    setAdPlacements((prev) => {
-      const next = { ...prev };
-      delete next[slotId];
-      return next;
+  const handleClearAdPlacement = async (slotId: AdSlotId) => {
+    try {
+      await adminRequest(`/api/admin/ads/${encodeURIComponent(slotId)}`, { method: 'DELETE' });
+      setAdPlacements((prev) => {
+        const next = { ...prev };
+        delete next[slotId];
+        return next;
+      });
+      setAdModalSlot(null);
+      notify('Ad Slot Cleared', 'Slot is open again inside the Admin Dashboard.', 'sky');
+    } catch (err) {
+      notify('Could Not Clear Ad', err instanceof Error ? err.message : 'Delete failed.', 'rose');
+    }
+  };
+
+  const handleSaveSupportConfig = async (next: SupportConfig) => {
+    const normalized = normalizeSupportConfig(next);
+    try {
+      const data = await adminRequest('/api/admin/settings/support', {
+        method: 'PUT',
+        body: JSON.stringify(normalized),
+      });
+      setSupportConfig(normalizeSupportConfig(data?.supportConfig || normalized));
+      notify(
+        'Buy Me a Coffee Updated',
+        normalized.enabled
+          ? 'Your personal support link is now live across SwapMySlip.'
+          : 'Support button hidden from users.',
+        'emerald'
+      );
+    } catch (err) {
+      notify('Save Failed', err instanceof Error ? err.message : 'Could not update support link.', 'rose');
+    }
+  };
+
+  const handleResetSupportConfig = async () => {
+    await handleSaveSupportConfig({ ...DEFAULT_SUPPORT_CONFIG });
+  };
+
+  const handleSaveAffiliate = async (config: BookmakerAffiliateConfig) => {
+    try {
+      const data = await adminRequest(`/api/admin/affiliates/${encodeURIComponent(config.bookmakerId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(config),
+      });
+      const saved = (data?.affiliate || config) as BookmakerAffiliateConfig;
+      setAffiliateMap((prev) => ({
+        ...prev,
+        [saved.bookmakerId]: saved,
+      }));
+      notify(
+        'Affiliate Link Saved',
+        saved.enabled
+          ? `Referral link active for ${saved.bookmakerId}.`
+          : `Referral link paused for ${saved.bookmakerId}.`,
+        'emerald'
+      );
+    } catch (err) {
+      notify('Affiliate Save Failed', err instanceof Error ? err.message : 'Could not save link.', 'rose');
+    }
+  };
+
+  const handleResetAffiliate = async (bookmakerId: string) => {
+    try {
+      await adminRequest(`/api/admin/affiliates/${encodeURIComponent(bookmakerId)}`, {
+        method: 'DELETE',
+      });
+      setAffiliateMap((prev) => {
+        const next = { ...prev };
+        delete next[bookmakerId];
+        return next;
+      });
+      notify('Affiliate Link Cleared', `Removed referral link for ${bookmakerId}.`, 'sky');
+    } catch (err) {
+      notify('Clear Failed', err instanceof Error ? err.message : 'Could not clear referral link.', 'rose');
+    }
+  };
+
+  const handleAffiliateClick = (bookmakerId: string) => {
+    setAffiliateMap((prev) => {
+      const existing = prev[bookmakerId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [bookmakerId]: {
+          ...existing,
+          clicks: (existing.clicks || 0) + 1,
+        },
+      };
     });
+    fetch(`/api/bookmakers/${encodeURIComponent(bookmakerId)}/affiliate-click`, {
+      method: 'POST',
+    }).catch(() => {
+      // non-blocking click tracking
+    });
+  };
+
+  const handleSaveSocialConfig = async (next: SocialContactConfig) => {
+    const normalized = normalizeSocialConfig(next);
+    const data = await adminRequest('/api/admin/settings/social', {
+      method: 'PUT',
+      body: JSON.stringify(normalized),
+    });
+    setSocialConfig(normalizeSocialConfig(data?.socialConfig || normalized));
+    notify('Contact & Social Links Updated', 'Footer Contact Us and Follow Us icons are now live.', 'emerald');
+  };
+
+  const handleResetSocialConfig = async () => {
+    await handleSaveSocialConfig({ ...DEFAULT_SOCIAL_CONFIG });
+  };
+
+  const handleSaveSiteConfig = async (next: SiteContentConfig) => {
+    const normalized = normalizeSiteContent(next);
+    const data = await adminRequest('/api/admin/settings/site', {
+      method: 'PUT',
+      body: JSON.stringify(normalized),
+    });
+    setSiteConfig(normalizeSiteContent(data?.siteConfig || normalized));
+    notify('Website Content Saved', 'Brand, hero, footer, and Telegram Bot updates are now live.', 'emerald');
+  };
+
+  const handleResetSiteConfig = async () => {
+    await handleSaveSiteConfig({ ...DEFAULT_SITE_CONTENT });
+  };
+
+  const handleAdminLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST', headers: adminHeaders() });
+    } catch {
+      // ignore network failure during logout
+    }
+    setAdminToken(null);
+    setAdminEmail('');
     setAdModalSlot(null);
-    notify('Ad Slot Cleared', 'Slot is open again for placement.', 'sky');
+    notify('Admin Signed Out', 'Web admin controls are locked.', 'sky');
   };
 
-  const handleSaveSupportConfig = (next: SupportConfig) => {
-    setSupportConfig(normalizeSupportConfig(next));
-    notify(
-      'Buy Me a Coffee Updated',
-      next.enabled
-        ? 'Your personal support link is now live across swapmyslip.'
-        : 'Support button hidden from users.',
-      'emerald'
-    );
-  };
-
-  const handleResetSupportConfig = () => {
-    setSupportConfig({ ...DEFAULT_SUPPORT_CONFIG });
-    notify('Support Settings Reset', 'Restored default Buy Me a Coffee link and text.', 'sky');
+  const handleNavigate = (route: PageRoute) => {
+    setActiveRoute(route);
+    if (route !== 'admin' && isAdminLocation()) {
+      window.history.replaceState(null, '', '/');
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#080B0D] text-[#EFF4F6]">
       <Navbar
         activeRoute={activeRoute}
-        onNavigate={setActiveRoute}
+        onNavigate={handleNavigate}
         user={user}
         savedSlipsCount={savedSlips.length}
         supportConfig={supportConfig}
+        siteConfig={siteConfig}
         onOpenAuth={(mode) => setAuthModalMode(mode)}
         onOpenProfile={() => setProfileOpen(true)}
       />
@@ -399,10 +679,11 @@ export default function App() {
             onNotify={notify}
             autoTriggerKey={autoTriggerKey}
             adPlacements={adPlacements}
-            onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
-            onClearAdPlacement={handleClearAdPlacement}
             conversionStats={conversionStats}
             supportConfig={supportConfig}
+            siteConfig={siteConfig}
+            affiliateMap={affiliateMap}
+            onAffiliateClick={handleAffiliateClick}
           />
         )}
 
@@ -414,8 +695,6 @@ export default function App() {
             onSendToOptimiser={handleSendToOptimiser}
             onNotify={notify}
             adPlacement={adPlacements['safebets-leaderboard']}
-            onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
-            onClearAdPlacement={handleClearAdPlacement}
           />
         )}
 
@@ -423,8 +702,6 @@ export default function App() {
           <PredictionsView
             onAddToOptimiser={handleAddPredictionToOptimiser}
             adPlacement={adPlacements['predictions-leaderboard']}
-            onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
-            onClearAdPlacement={handleClearAdPlacement}
           />
         )}
 
@@ -480,52 +757,51 @@ export default function App() {
 
         {activeRoute === 'api' && <ApiDocsView onNotify={notify} />}
 
-        {activeRoute === 'admin' && (
-          <AdminDashboardView
-            adPlacements={adPlacements}
-            onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
-            onClearAdPlacement={handleClearAdPlacement}
-            onNotify={notify}
-            convertedCodes={convertedCodes}
-            conversionStats={conversionStats}
-            supportConfig={supportConfig}
-            onSaveSupportConfig={handleSaveSupportConfig}
-            onResetSupportConfig={handleResetSupportConfig}
-          />
-        )}
+        {activeRoute === 'admin' &&
+          (adminToken ? (
+            <AdminDashboardView
+              adPlacements={adPlacements}
+              onBookAdSlot={(slotId) => setAdModalSlot(slotId)}
+              onClearAdPlacement={handleClearAdPlacement}
+              onNotify={notify}
+              convertedCodes={convertedCodes}
+              conversionStats={conversionStats}
+              supportConfig={supportConfig}
+              onSaveSupportConfig={handleSaveSupportConfig}
+              onResetSupportConfig={handleResetSupportConfig}
+              affiliateMap={affiliateMap}
+              onSaveAffiliate={handleSaveAffiliate}
+              onResetAffiliate={handleResetAffiliate}
+              socialConfig={socialConfig}
+              onSaveSocialConfig={handleSaveSocialConfig}
+              onResetSocialConfig={handleResetSocialConfig}
+              siteConfig={siteConfig}
+              onSaveSiteConfig={handleSaveSiteConfig}
+              onResetSiteConfig={handleResetSiteConfig}
+              adminEmail={adminEmail}
+              onLogout={handleAdminLogout}
+            />
+          ) : (
+            <AdminAuthGate
+              mode={adminAuthMode}
+              loading={adminAuthLoading}
+              onAuthenticated={(token, email, nextMode) => {
+                setAdminToken(token);
+                setAdminEmail(email);
+                setAdminAuthMode(nextMode);
+                notify('Admin Signed In', `Welcome back, ${email}. Website editing unlocked.`, 'emerald');
+              }}
+              onBackHome={() => handleNavigate('converter')}
+            />
+          ))}
       </main>
 
-      <footer className="mt-16 border-t border-[#1B262B] bg-[#080B0D]">
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[12px] text-[#667982]">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <span className="font-semibold text-[#EFF4F6]">swapmyslip</span>
-            <span>·</span>
-            <span>Nigeria, Ghana, Kenya & International</span>
-            <span>·</span>
-            <span>18+ Please bet responsibly</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <button type="button" onClick={() => setActiveRoute('converter')} className="hover:text-[#EFF4F6]">
-              Converter
-            </button>
-            <button type="button" onClick={() => setActiveRoute('safe-bets')} className="hover:text-[#EFF4F6]">
-              Safe Bets
-            </button>
-            <button type="button" onClick={() => setActiveRoute('optimiser')} className="hover:text-[#EFF4F6]">
-              Optimiser
-            </button>
-            <button type="button" onClick={() => setActiveRoute('api')} className="hover:text-[#EFF4F6]">
-              API
-            </button>
-            <button type="button" onClick={() => setActiveRoute('admin')} className="hover:text-[#22D3EE]">
-              Admin
-            </button>
-            {supportConfig.enabled && (
-              <BuyMeACoffeeButton config={supportConfig} variant="footer" />
-            )}
-          </div>
-        </div>
-      </footer>
+      <Footer
+        onNavigate={handleNavigate}
+        supportConfig={supportConfig}
+        socialConfig={socialConfig}
+        siteConfig={siteConfig}
+      />
 
       {authModalMode && (
         <AuthModal
@@ -572,7 +848,7 @@ export default function App() {
         />
       )}
 
-      {adModalSlot && (
+      {adModalSlot && activeRoute === 'admin' && adminToken && (
         <AdBookingModal
           initialSlotId={adModalSlot}
           existingPlacement={adPlacements[adModalSlot]}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateAdmin;
 use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\IdempotencyMiddleware;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'api.key' => AuthenticateApiKey::class,
+            'admin.auth' => AuthenticateAdmin::class,
             'idempotency' => IdempotencyMiddleware::class,
         ]);
     })

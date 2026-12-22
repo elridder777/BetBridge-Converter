@@ -9,7 +9,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { BOOKMAKER_MAP, SAFE_BET_TIERS } from '../data/mockData';
-import type { AdSlotId, CustomAdPlacement, PlanTier, Selection } from '../types';
+import type { CustomAdPlacement, PlanTier, Selection } from '../types';
 import { isTierUnlocked } from '../utils/betting';
 import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
@@ -21,8 +21,6 @@ interface SafeBetsViewProps {
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
   adPlacement?: CustomAdPlacement;
-  onBookAdSlot: (slotId: AdSlotId) => void;
-  onClearAdPlacement: (slotId: AdSlotId) => void;
 }
 
 export function SafeBetsView({
@@ -32,8 +30,6 @@ export function SafeBetsView({
   onSendToOptimiser,
   onNotify,
   adPlacement,
-  onBookAdSlot,
-  onClearAdPlacement,
 }: SafeBetsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterPlan, setFilterPlan] = useState<'all' | PlanTier>('all');
@@ -272,8 +268,6 @@ export function SafeBetsView({
         dimensions="728 × 90"
         label="Advertisement"
         placement={adPlacement}
-        onBookSlot={onBookAdSlot}
-        onClearPlacement={onClearAdPlacement}
       />
     </div>
   );

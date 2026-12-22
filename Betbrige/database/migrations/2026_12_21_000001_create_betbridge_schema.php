@@ -32,6 +32,7 @@ return new class extends Migration
     {
         DB::statement('SET FOREIGN_KEY_CHECKS = 0');
         $tables = [
+            'affiliate_click_events', 'site_settings', 'ad_placements', 'converted_codes',
             'audit_logs', 'rate_limit_events', 'webhook_deliveries',
             'bankroll_entries', 'arbitrage_opportunities', 'odds_snapshots',
             'predictions', 'safe_bet_selections', 'safe_bet_slips',

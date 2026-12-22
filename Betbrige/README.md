@@ -1,15 +1,30 @@
-# Betbrige — BetBridge Hosting-Ready Laravel 11 Backend
+# Betbrige — SwapMySlip Hosting-Ready Laravel 11 Backend
 
-Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for **BetBridge**, including the normalized 27-table InnoDB schema, domain guards, `/v1` REST API controllers, queue workers, and Docker/Nginx/cPanel deployment files.
+Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for **SwapMySlip** (formerly BetBridge), including the normalized InnoDB schema, phpMyAdmin-ready SQL import file, domain guards, `/v1` REST API controllers, queue workers, and Docker/Nginx/cPanel deployment files.
+
+## Included Features (Synced with Frontend)
+- **Brand, Logo & Direct Admin Routing**: Rebranded to **SwapMySlip** (`SwapMy` white + `Slip` cyan `#06B6D4` in both header and footer logos; `@swapmyslipBot`, `https://swapmyslip.app`). Admin Console links are removed from header/footer and accessed directly via `/#admin` or `/admin`.
+- **MySQL Storage for Converted Codes & Live Counts**: `converted_codes` table tracks every conversion with live totals displayed on **Home**, **Login / Sign Up**, and **Admin Dashboard**.
+- **Live Odds Fluctuation Badge**: Config flag (`live_odds_badge_enabled`) exposes the real-time `LIVE` badge indicator status next to converted target odds.
+- **Live Conversions Feed Rules**: Capped at **5 recent routes** (`live_feed_limit = 5`) with the in-feed native sponsor slot positioned after the **3rd** conversion row (`live_feed_ad_after_row = 3`).
+- **Ad Inventory Cap (3 Ads Max Per Page)**: `ad_placements` table enforces **3 ads max per page** across 5 allowed slots:
+  - Home (`3`): `left-sidebar` (300×250), `right-sidebar` (300×250 below **Support SwapMySlip**), `feed-native` (Fluid×56 after 3rd row)
+  - Safe Bets (`1`): `safebets-leaderboard` (728×90)
+  - Predictions (`1`): `predictions-leaderboard` (728×90)
+- **Buy Me a Coffee / Support SwapMySlip**: Managed from **Admin → Support & Coffee** (`site_settings` keys `buy_me_a_coffee_*`) with URL validation blocking unsafe schemes.
+- **Bookmaker Affiliate & Referral Codes**: Per-bookmaker `affiliate_code`, `referral_url`, `affiliate_enabled`, `affiliate_clicks` columns + `affiliate_click_events` table and click-tracking endpoint (`POST /v1/bookmakers/{code}/affiliate-click`).
+- **Contact Us & Follow Us Footer Links**: Configurable `contact_email`, `contact_whatsapp_url`, `contact_telegram_url`, `social_x_url`, `social_instagram_url`, and `social_facebook_url` stored in `site_settings`, styled in official brand colors (Email `#EA4335`, WhatsApp `#25D366`, Telegram `#26A5E4`, X `#FFFFFF`, Instagram gradient, Facebook `#1877F2`) above the final brand/links/Buy Me a Coffee footer row with tightened **32px** vertical spacing below the Live Conversions Feed.
+- **Authenticated Admin-Only Website Editing**: All website-editable features — branding (`site_brand_prefix`, `site_brand_accent`), hero headline/subtitle, footer tagline/disclaimer, live odds badge, Telegram Bot promo card, Contact/Social links, Buy Me a Coffee, 19 bookmaker affiliate codes, and all 5 ad slots — live strictly behind the web admin login (`AdminAuthController` + `AuthenticateAdmin` middleware using `admin_users` / `admin_sessions` with SHA-256-hashed Bearer tokens or `ADMIN_PASSCODE` / `ADMIN_API_TOKEN` env overrides). Public pages display strictly read-only slots with zero booking/edit/clear controls.
 
 ## Contents
-- `database/schema/mysql_schema.sql` — Complete MySQL 8.0+ DDL (`InnoDB`, `utf8mb4`, `FULLTEXT` indexes, `JSON` columns, enums, composite indexes, source-only `CHECK` constraints & triggers).
-- `database/migrations/` & `database/seeders/BookmakerAndMarketSeeder.php` — Seeds all 19 bookmakers (with `Gokabet` and `Stake` marked source-only) and canonical markets (`1X2`, `DC`, `OU_2_5`, `BTTS`, `AH`, `1UP_2UP` + `GG/NG` alias).
-- `app/Http/Middleware/` — `AuthenticateApiKey` (SHA-256 hash lookup + RPM rate limiting) & `IdempotencyMiddleware` (Redis lock replay guard).
-- `app/Services/` — `QuotaService`, `EntityMatcherService`, `PreMatchGuardService`, `ConversionService`, `MergeService`, `SsrfGuard`, `TelegramWebhookService`.
-- `app/Http/Controllers/Api/V1/` — Full `/v1` API including Admin Console endpoints (`/v1/admin/*`).
-- `app/Jobs/ProcessConversionJob.php` — Queue worker with layer-2 target capability guard and automatic quota rollback on failure.
-- `docs/ARCHITECTURE.md` — Detailed domain logic, edge cases, API contract & security documentation.
+- `database/schema/mysql_schema.sql` — Complete MySQL 8.0+ DDL (`InnoDB`, `utf8mb4`, `FULLTEXT`, `JSON`, constraints & triggers).
+- `database/schema/betbridge_phpmyadmin.sql` — Zero-`DELIMITER` phpMyAdmin-ready SQL import file (MySQL 8.0+ / MariaDB 10.4+).
+- `database/migrations/` — Initial schema migration + incremental `2026_12_22_000002_add_affiliates_ads_support_social_features.php` (including `admin_users`, `admin_sessions`, and site/telegram `site_settings`).
+- `database/seeders/BookmakerAndMarketSeeder.php` — Seeds all 19 bookmakers (with `Gokabet` & `Stake` source-only, `base_url` for referral codes), canonical markets, `site_settings`, and sample `converted_codes`.
+- `app/Services/` — `SiteConfigService`, `QuotaService`, `EntityMatcherService`, `PreMatchGuardService`, `ConversionService`, `MergeService`, `SsrfGuard`, `TelegramWebhookService`.
+- `app/Http/Controllers/Api/V1/` — `AdminAuthController`, `PublicConfigController`, and `AdminSettingsController` for web admin login/bootstrap, public config, live feed (5 rows), referral clicks, branding/hero/footer/Telegram Bot, Buy Me a Coffee, Contact/Social links, ad placements (3 max/page), and stored converted codes log.
+- `app/Http/Middleware/` — `AuthenticateAdmin`, `AuthenticateApiKey` & `IdempotencyMiddleware`.
+- `app/Jobs/ProcessConversionJob.php` — Queue worker with layer-2 target capability guard and quota rollback.
 - `Dockerfile`, `docker-compose.yml`, `nginx/default.conf`, `public/.htaccess`.
 
 ## Quick Start (Docker VPS / Cloud VM)
@@ -23,12 +38,13 @@ docker compose exec app php artisan migrate --seed
 ```
 API health check: `GET http://localhost:8080/health`
 
+## phpMyAdmin Direct Import
+1. Create a MySQL database (utf8mb4) in phpMyAdmin.
+2. Open **Import** and upload `Betbrige/database/schema/betbridge_phpmyadmin.sql`.
+
 ## Shared / cPanel Hosting Notes
 1. Upload the contents of `Betbrige/` above `public_html` (or point the subdomain document root directly to `Betbrige/public`).
 2. `public/.htaccess` forwards `Authorization` and `X-API-Key` headers cleanly to PHP.
 3. Run `composer install --no-dev --optimize-autoloader`, `php artisan key:generate`, and `php artisan migrate --seed`.
 4. Add a cron job for scheduled cleanup: `* * * * * php /path/to/Betbrige/artisan schedule:run >> /dev/null 2>&1`.
 5. Run queue workers under Supervisor (VPS) or a minute-based cron (`php artisan queue:work --stop-when-empty`).
-
-## Railway / Render Deployment
-- Set root directory to `Betbrige`, point to `Dockerfile`, attach managed MySQL 8.0 + Redis 7 services, copy variables from `.env.example`, and set the worker service command to `php artisan queue:work redis`.

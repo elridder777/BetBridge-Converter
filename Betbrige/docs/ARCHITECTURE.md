@@ -1,6 +1,6 @@
-# BetBridge Backend Architecture, Domain Logic & API Specification
+# SwapMySlip Backend Architecture, Domain Logic & API Specification
 
-This document defines the production engineering specification for **BetBridge** (implemented in Laravel 11 + MySQL 8.0 + Redis 7 + S3-compatible storage inside `/Betbrige`).
+This document defines the production engineering specification for **SwapMySlip** (formerly BetBridge, implemented in Laravel 11 + MySQL 8.0 + Redis 7 + S3-compatible storage inside `/Betbrige`).
 
 ---
 
@@ -145,3 +145,18 @@ All wired inside `/Betbrige/routes/api.php`.
 - **PII Scrubbing:** Public feed SQL selects only `source_bookmaker_id`, `target_bookmaker_id`, codes, counts, and timestamps.
 - **Short-Lived Signed OCR URLs:** Uploaded images live in a private S3 bucket (`acl=private`), auto-expired via lifecycle rule after `24h`, and served with `temporaryUrl(..., now()->addMinutes(15))`.
 - **Responsible Gambling & Pre-Match Disclaimers:** Every API conversion payload carries pre-match status notes; UI displays `18+ Please bet responsibly`.
+
+---
+
+## 4. Platform Features & Policy Sync (SwapMySlip)
+- **Brand, Logo & Hidden Admin Routing:** Rebranded to **SwapMySlip** (`SwapMy` white + `Slip` cyan `#06B6D4` in both header and footer logos; `@swapmyslipBot`, `https://swapmyslip.app`). Admin links are removed from header and footer; operators access the console via `/#admin` or `/admin`.
+- **Converted Codes Log & Live Counters:** `ProcessConversionJob` records completed jobs in `converted_codes` so totals update live on Home, Login/Sign Up, and Admin Overview (`GET /v1/config/public`, `GET /v1/admin/converted-codes`).
+- **Live Odds Fluctuation Badge:** Controlled via `live_odds_badge_enabled` in `site_settings`.
+- **Live Conversions Feed:** Capped at **5 recent routes** (`live_feed_limit = 5`) with an in-feed native ad placed after the **3rd** row (`live_feed_ad_after_row = 3`).
+- **Ad Placement Cap (3 Ads Max Per Page):** `ad_placements` and `SiteConfigService::saveAdPlacement()` allow only 5 slots (`left-sidebar`, `right-sidebar` below Support SwapMySlip, `feed-native` after 3rd feed row, `safebets-leaderboard`, `predictions-leaderboard`) and reject more than **3 active ads per page**.
+- **Buy Me a Coffee / Support SwapMySlip:** Stored in `site_settings` (`buy_me_a_coffee_*`) and managed via `PUT /v1/admin/settings/support` with strict `http://`/`https://` URL validation.
+- **Bookmaker Affiliate Referral Codes:** `bookmakers` stores `affiliate_code`, `referral_url`, `affiliate_enabled`, and `affiliate_clicks`; managed via `PUT/DELETE /v1/admin/bookmakers/{code}/affiliate` and tracked via `POST /v1/bookmakers/{code}/affiliate-click`.
+- **Contact Us & Follow Us Footer Links:** Stored in `site_settings` (`contact_email`, `contact_whatsapp_url`, `contact_telegram_url`, `social_x_url`, `social_instagram_url`, `social_facebook_url`), managed via `PUT /v1/admin/settings/social`, exposed with official brand colors (`brand_colors` in `GET /v1/config/public`: Email `#EA4335`, WhatsApp `#25D366`, Telegram `#26A5E4`, X `#FFFFFF`, Instagram gradient, Facebook `#1877F2`), and rendered above the final brand/links/Buy Me a Coffee footer row with tightened vertical spacing beneath the Live Conversions Feed (`32px`).
+- **Admin-Only Editing & Web Admin Auth:** Public pages render zero editing, booking, or clear controls (empty ad slots are passive read-only placeholders; live ads open sponsor links directly). All `/v1/admin/*` routes are protected by `AuthenticateAdmin` (`admin.auth`), accepting a SHA-256-hashed 24h Bearer session issued by `POST /v1/admin/login` or one-time `POST /v1/admin/bootstrap` (overridden when `ADMIN_PASSCODE` is configured) or optional `X-Admin-Token` matching `ADMIN_API_TOKEN`. Branding, hero copy, footer tagline/disclaimer, live odds badge, and Telegram Bot sidebar card settings are edited via `PUT /v1/admin/settings/site`.
+
+

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bell, Menu, User, X } from 'lucide-react';
-import type { PageRoute, SupportConfig, UserProfile } from '../types';
+import type { PageRoute, SiteContentConfig, SupportConfig, UserProfile } from '../types';
 import { BuyMeACoffeeButton } from './BuyMeACoffeeButton';
 
 interface NavbarProps {
@@ -9,6 +9,7 @@ interface NavbarProps {
   user: UserProfile;
   savedSlipsCount: number;
   supportConfig: SupportConfig;
+  siteConfig: SiteContentConfig;
   onOpenAuth: (mode: 'login' | 'signup') => void;
   onOpenProfile: () => void;
 }
@@ -22,7 +23,6 @@ const NAV_ITEMS: Array<{ id: PageRoute; label: string }> = [
   { id: 'bankroll', label: 'Bankroll' },
   { id: 'pricing', label: 'Pricing' },
   { id: 'api', label: 'API' },
-  { id: 'admin', label: 'Admin' },
 ];
 
 export function Navbar({
@@ -31,6 +31,7 @@ export function Navbar({
   user,
   savedSlipsCount,
   supportConfig,
+  siteConfig,
   onOpenAuth,
   onOpenProfile,
 }: NavbarProps) {
@@ -50,7 +51,7 @@ export function Navbar({
           type="button"
           onClick={() => handleNavClick('converter')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] rounded-md"
-          aria-label="swapmyslip Home"
+          aria-label={`${siteConfig.brandPrefix}${siteConfig.brandAccent} Home`}
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#06B6D4]/15 border border-[#06B6D4]/30">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -70,7 +71,8 @@ export function Navbar({
             </svg>
           </span>
           <span className="text-[17px] font-bold tracking-tight text-[#EFF4F6]">
-            swapmy<span className="text-[#06B6D4]">slip</span>
+            {siteConfig.brandPrefix}
+            <span className="text-[#06B6D4]">{siteConfig.brandAccent}</span>
           </span>
         </button>
 

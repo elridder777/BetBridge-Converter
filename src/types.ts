@@ -268,3 +268,53 @@ export interface SupportConfig {
   updatedAt: string;
 }
 
+export interface BookmakerAffiliateConfig {
+  bookmakerId: string;
+  enabled: boolean;
+  affiliateCode: string;
+  referralUrl: string;
+  clicks: number;
+  updatedAt: string;
+}
+
+export interface SocialContactConfig {
+  email: string;
+  whatsappUrl: string;
+  telegramUrl: string;
+  xUrl: string;
+  instagramUrl: string;
+  facebookUrl: string;
+  updatedAt: string;
+}
+
+export interface SiteContentConfig {
+  brandPrefix: string;
+  brandAccent: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  footerTagline: string;
+  footerDisclaimer: string;
+  liveOddsBadgeEnabled: boolean;
+  telegramEnabled: boolean;
+  telegramTitle: string;
+  telegramHandle: string;
+  telegramUrl: string;
+  telegramDescription: string;
+  telegramButtonLabel: string;
+  updatedAt: string;
+}
+
+export interface AdminAuthStatus {
+  mode: 'env' | 'claimed' | 'unclaimed';
+  authenticated: boolean;
+  email?: string;
+}
+
+export interface PublicSitePayload {
+  siteConfig: SiteContentConfig;
+  socialConfig: SocialContactConfig;
+  supportConfig: SupportConfig;
+  affiliateMap: Record<string, BookmakerAffiliateConfig>;
+  adPlacements: Partial<Record<AdSlotId, CustomAdPlacement>>;
+}
+

@@ -1,19 +1,34 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminAuthController;
 use App\Http\Controllers\Api\V1\AdminController;
+use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\ApiKeyController;
 use App\Http\Controllers\Api\V1\BankrollController;
 use App\Http\Controllers\Api\V1\ConversionController;
 use App\Http\Controllers\Api\V1\IntelligenceController;
 use App\Http\Controllers\Api\V1\MergeController;
 use App\Http\Controllers\Api\V1\OcrController;
+use App\Http\Controllers\Api\V1\PublicConfigController;
 use App\Http\Controllers\Api\V1\SlipController;
 use App\Http\Controllers\Api\V1\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
 
+// Public frontend bootstrap & tracking routes (no API key required)
+Route::prefix('v1')->group(function () {
+    Route::get('/config/public', [PublicConfigController::class, 'show']);
+    Route::get('/conversions/public-feed', [PublicConfigController::class, 'publicFeed']);
+    Route::post('/bookmakers/{code}/affiliate-click', [PublicConfigController::class, 'trackAffiliateClick']);
+
+    // Web Admin Auth endpoints (public login / one-time first-run setup)
+    Route::get('/admin/status', [AdminAuthController::class, 'status']);
+    Route::post('/admin/bootstrap', [AdminAuthController::class, 'bootstrap']);
+    Route::post('/admin/login', [AdminAuthController::class, 'login']);
+    Route::post('/admin/logout', [AdminAuthController::class, 'logout']);
+});
+
 Route::prefix('v1')->middleware(['api.key'])->group(function () {
     // Public read routes (SWR cached, PII scrubbed)
-    Route::get('/conversions/public-feed', [ConversionController::class, 'publicFeed']);
     Route::get('/safe-bets', [IntelligenceController::class, 'safeBets']);
     Route::get('/predictions', [IntelligenceController::class, 'predictions']);
     Route::get('/slips/inspect', [SlipController::class, 'inspect']);
@@ -44,12 +59,31 @@ Route::prefix('v1')->middleware(['api.key'])->group(function () {
     Route::post('/api-keys', [ApiKeyController::class, 'store']);
     Route::delete('/api-keys/{id}', [ApiKeyController::class, 'destroy']);
 
-    // Admin Operations Console
-    Route::prefix('admin')->group(function () {
+    // Protected Admin Operations Console (requires Bearer session token or X-Admin-Token)
+    Route::prefix('admin')->middleware(['admin.auth'])->group(function () {
         Route::get('/overview', [AdminController::class, 'overview']);
         Route::get('/bookmakers', [AdminController::class, 'bookmakers']);
         Route::patch('/bookmakers/{code}', [AdminController::class, 'updateBookmaker']);
         Route::post('/bookmakers/{code}/reset-circuit', [AdminController::class, 'resetCircuit']);
+
+        // Bookmaker Affiliate Referral Codes
+        Route::put('/bookmakers/{code}/affiliate', [AdminSettingsController::class, 'updateAffiliate']);
+        Route::delete('/bookmakers/{code}/affiliate', [AdminSettingsController::class, 'clearAffiliate']);
+
+        // All Website Editable Settings (Branding/Hero/Footer/Telegram, Socials & Buy Me a Coffee)
+        Route::get('/settings', [AdminSettingsController::class, 'getSettings']);
+        Route::put('/settings/site', [AdminSettingsController::class, 'updateSiteContent']);
+        Route::put('/settings/support', [AdminSettingsController::class, 'updateSupport']);
+        Route::put('/settings/social', [AdminSettingsController::class, 'updateSocial']);
+
+        // Ad Inventory Management (admin-only, enforced 3 ads max per page)
+        Route::get('/ads', [AdminSettingsController::class, 'listAds']);
+        Route::put('/ads/{slotId}', [AdminSettingsController::class, 'saveAd']);
+        Route::delete('/ads/{slotId}', [AdminSettingsController::class, 'clearAd']);
+
+        // Stored Converted Codes Log & Live Counts
+        Route::get('/converted-codes', [AdminSettingsController::class, 'convertedCodes']);
+
         Route::get('/ocr-reviews', [AdminController::class, 'ocrReviews']);
         Route::patch('/ocr-reviews/{id}', [AdminController::class, 'reviewOcr']);
         Route::get('/audit-logs', [AdminController::class, 'auditLogs']);

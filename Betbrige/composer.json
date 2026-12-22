@@ -1,7 +1,7 @@
 {
-    "name": "betbridge/backend-api",
+    "name": "swapmyslip/backend-api",
     "type": "project",
-    "description": "BetBridge Laravel 11 multi-bookmaker betting code converter, slip analyser, OCR intake, and admin API.",
+    "description": "swapmyslip Laravel 11 multi-bookmaker betting code converter, affiliate tracker, ad manager, OCR intake, and admin API.",
     "license": "proprietary",
     "require": {
         "php": "^8.2",

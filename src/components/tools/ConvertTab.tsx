@@ -33,6 +33,7 @@ interface ConvertTabProps {
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
   autoTriggerKey?: number;
+  liveOddsBadgeEnabled?: boolean;
 }
 
 const SAMPLE_CODES = [
@@ -52,6 +53,7 @@ export function ConvertTab({
   onSendToOptimiser,
   onNotify,
   autoTriggerKey,
+  liveOddsBadgeEnabled = true,
 }: ConvertTabProps) {
   const [isConverting, setIsConverting] = useState(false);
   const [progressStep, setProgressStep] = useState(0);
@@ -447,7 +449,9 @@ export function ConvertTab({
                   )}
                   <span className="truncate">{BOOKMAKER_MAP[result.targetBookmakerId]?.name} Odds</span>
                 </div>
-                <LiveStatusBadge direction={totalDirection} isPaused={livePaused} />
+                {liveOddsBadgeEnabled && (
+                  <LiveStatusBadge direction={totalDirection} isPaused={livePaused} />
+                )}
               </div>
               <p
                 className={`mt-1 font-mono text-[18px] font-bold tabular-nums transition-colors ${
@@ -477,11 +481,13 @@ export function ConvertTab({
                 <h3 className="text-[13px] font-semibold text-[#EFF4F6]">
                   Matched Selections ({liveMatchedSelections.length})
                 </h3>
-                <LiveStatusBadge
-                  label="LIVE ODDS"
-                  direction={totalDirection}
-                  isPaused={livePaused}
-                />
+                {liveOddsBadgeEnabled && (
+                  <LiveStatusBadge
+                    label="LIVE ODDS"
+                    direction={totalDirection}
+                    isPaused={livePaused}
+                  />
+                )}
               </div>
               <div className="flex items-center gap-2.5 text-[11px] text-[#667982] font-mono">
                 {lastTickAt && <span className="tabular-nums">Tick {lastTickAt}</span>}
@@ -535,7 +541,9 @@ export function ConvertTab({
                         }`}
                       >
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          <LiveStatusBadge compact direction={direction} isPaused={livePaused} />
+                          {liveOddsBadgeEnabled && (
+                            <LiveStatusBadge compact direction={direction} isPaused={livePaused} />
+                          )}
                           <span>{liveOdds.toFixed(2)}</span>
                           {direction !== 'live' && !livePaused && (
                             <span

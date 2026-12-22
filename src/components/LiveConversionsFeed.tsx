@@ -1,7 +1,7 @@
 import { ArrowRight, Copy, Check, Eye } from 'lucide-react';
 import { useState } from 'react';
 import { BOOKMAKER_MAP } from '../data/mockData';
-import type { AdSlotId, CustomAdPlacement, LiveConversionEntry } from '../types';
+import type { CustomAdPlacement, LiveConversionEntry } from '../types';
 import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
 
@@ -9,8 +9,6 @@ interface LiveConversionsFeedProps {
   entries: LiveConversionEntry[];
   onLoadCode: (code: string, sourceBookmakerId: string, mode: 'convert' | 'inspect') => void;
   feedAdPlacement?: CustomAdPlacement;
-  onBookAdSlot?: (slotId: AdSlotId) => void;
-  onClearAdPlacement?: (slotId: AdSlotId) => void;
 }
 
 function formatAge(seconds: number): string {
@@ -23,8 +21,6 @@ export function LiveConversionsFeed({
   entries,
   onLoadCode,
   feedAdPlacement,
-  onBookAdSlot,
-  onClearAdPlacement,
 }: LiveConversionsFeedProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const visibleEntries = entries.slice(0, 5);
@@ -117,15 +113,13 @@ export function LiveConversionsFeed({
                 </button>
               </div>
               </div>
-              {idx === 2 && onBookAdSlot && (
+              {idx === 2 && (
                 <AdPlacementSlot
                   slotId="feed-native"
                   variant="inline"
                   dimensions="Fluid × 56"
                   label="Ad Spot"
                   placement={feedAdPlacement}
-                  onBookSlot={onBookAdSlot}
-                  onClearPlacement={onClearAdPlacement}
                 />
               )}
             </div>

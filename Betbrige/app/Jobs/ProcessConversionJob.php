@@ -10,6 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class ProcessConversionJob implements ShouldQueue
@@ -41,13 +42,35 @@ class ProcessConversionJob implements ShouldQueue
         try {
             // Plug in real upstream adapter client here (rate-limited per bookmaker queue).
             // Pre-match buffer check is enforced via $preMatchGuard->evaluate($status, $kickoffIso, $job->prematch_buffer_seconds).
-            $latencyMs = (int) round((microtime(true) - $startedAt) * 1000);
+            $latencyMs = max((int) round((microtime(true) - $startedAt) * 1000), 1);
 
             DB::table('conversion_jobs')->where('id', $job->id)->update([
                 'status' => 'COMPLETED',
-                'latency_ms' => max($latencyMs, 1),
+                'latency_ms' => $latencyMs,
                 'completed_at' => now(),
             ]);
+
+            $source = DB::table('bookmakers')->where('id', $job->source_bookmaker_id)->first();
+            if ($source && $target && Schema::hasTable('converted_codes')) {
+                DB::table('converted_codes')->updateOrInsert(
+                    ['public_ref' => (string) $job->id],
+                    [
+                        'source_bookmaker' => $source->code,
+                        'source_code' => (string) $job->input_code,
+                        'target_bookmaker' => $target->code,
+                        'target_code' => (string) ($job->output_code ?? $job->input_code),
+                        'matched_count' => (int) ($job->matched_count ?? 0),
+                        'skipped_count' => (int) ($job->skipped_count ?? 0),
+                        'source_total_odds' => (float) ($job->source_total_odds ?? 1.00),
+                        'target_total_odds' => (float) ($job->target_total_odds ?? 1.00),
+                        'duration_ms' => $latencyMs,
+                        'status' => 'COMPLETED',
+                        'channel' => (string) ($job->channel ?? 'WEB'),
+                        'user_id' => $job->user_id,
+                        'created_at' => now(),
+                    ]
+                );
+            }
 
             $quotaService->commitReserved($job->user_id);
         } catch (Throwable $e) {

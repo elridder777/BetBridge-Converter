@@ -2,27 +2,45 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Services\SiteConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AdminController
 {
+    public function __construct(private readonly SiteConfigService $configService) {}
+
     public function overview(): JsonResponse
     {
+        $settings = $this->configService->getAllSettings();
+        $conversionStats = $this->configService->getConversionStats();
+
         return response()->json([
             'data' => [
                 'conversions_24h' => DB::table('conversion_jobs')->where('created_at', '>=', now()->subDay())->count(),
-                'active_bookmakers' => DB::table('bookmakers')->where('is_active', true)->count(),
+                'total_converted_codes' => $conversionStats['total_converted_codes'],
+                'converted_today' => $conversionStats['converted_today'],
+                'active_bookmakers' => $conversionStats['active_bookmakers'],
                 'open_circuits' => DB::table('bookmakers')->where('circuit_state', 'OPEN')->count(),
                 'pending_ocr' => DB::table('ocr_extractions')->where('status', 'PENDING_REVIEW')->count(),
+                'active_affiliates' => DB::table('bookmakers')->where('affiliate_enabled', 1)->count(),
+                'affiliate_clicks_total' => (int) DB::table('bookmakers')->sum('affiliate_clicks'),
+                'booked_ad_slots' => DB::table('ad_placements')->where('is_active', 1)->count(),
+                'max_ads_per_page' => SiteConfigService::MAX_ADS_PER_PAGE,
+                'support_enabled' => $settings['support']['enabled'],
             ],
         ]);
     }
 
     public function bookmakers(): JsonResponse
     {
-        return response()->json(['data' => DB::table('bookmakers')->orderBy('name')->get()]);
+        $rows = DB::table('bookmakers')->orderBy('name')->get()->map(function ($bm) {
+            $bm->resolved_referral_url = $this->configService->resolveAffiliateUrl($bm);
+            return $bm;
+        });
+
+        return response()->json(['data' => $rows]);
     }
 
     public function updateBookmaker(Request $request, string $code): JsonResponse

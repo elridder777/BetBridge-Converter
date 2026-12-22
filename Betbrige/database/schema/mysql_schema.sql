@@ -1,5 +1,5 @@
 -- =============================================================================
--- BetBridge Production Relational Database Schema (MySQL 8.0+)
+-- swapmyslip (formerly BetBridge) Production Relational Database Schema (MySQL 8.0+)
 -- Location: /Betbrige/database/schema/mysql_schema.sql
 -- Stack: Laravel 11 + MySQL 8.0 (InnoDB, utf8mb4, FULLTEXT) + Redis 7 + S3
 -- =============================================================================
@@ -112,6 +112,10 @@ CREATE TABLE IF NOT EXISTS bookmakers (
   code_min_len      SMALLINT NOT NULL DEFAULT 4,
   code_max_len      SMALLINT NOT NULL DEFAULT 16,
   market_coverage   DECIMAL(4,3) NOT NULL DEFAULT 0.900,
+  affiliate_code    VARCHAR(64) NULL,
+  referral_url      VARCHAR(512) NULL,
+  affiliate_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  affiliate_clicks  BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -536,6 +540,112 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   KEY idx_audit_resource_time (resource_type, resource_id, created_at),
   CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS converted_codes (
+  id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  public_ref        VARCHAR(40) NOT NULL,
+  source_bookmaker  VARCHAR(32) NOT NULL,
+  source_code       VARCHAR(32) NOT NULL,
+  target_bookmaker  VARCHAR(32) NOT NULL,
+  target_code       VARCHAR(32) NOT NULL,
+  matched_count     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  skipped_count     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  source_total_odds DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+  target_total_odds DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+  duration_ms       INT UNSIGNED NOT NULL DEFAULT 0,
+  status            ENUM('COMPLETED', 'PARTIAL', 'FAILED') NOT NULL DEFAULT 'COMPLETED',
+  channel           ENUM('WEB', 'API', 'TELEGRAM', 'OCR') NOT NULL DEFAULT 'WEB',
+  user_id           CHAR(36) NULL,
+  created_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_converted_public_ref (public_ref),
+  KEY idx_converted_created (created_at),
+  KEY idx_converted_route (source_bookmaker, target_bookmaker),
+  CONSTRAINT fk_conv_codes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ad_placements (
+  slot_id    ENUM('left-sidebar', 'right-sidebar', 'feed-native', 'safebets-leaderboard', 'predictions-leaderboard') NOT NULL,
+  page_group ENUM('home', 'safe-bets', 'predictions') NOT NULL DEFAULT 'home',
+  dimensions VARCHAR(32) NOT NULL,
+  brand_name VARCHAR(120) NOT NULL,
+  headline   VARCHAR(200) NOT NULL,
+  cta_text   VARCHAR(48) NOT NULL DEFAULT 'Claim Offer',
+  target_url VARCHAR(512) NOT NULL,
+  is_active  TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (slot_id),
+  KEY idx_ad_page_active (page_group, is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  setting_key   VARCHAR(64) NOT NULL,
+  setting_value TEXT NOT NULL,
+  updated_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS affiliate_click_events (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  bookmaker_code VARCHAR(32) NOT NULL,
+  affiliate_code VARCHAR(64) NULL,
+  referrer       VARCHAR(255) NULL,
+  ip_hash        CHAR(64) NULL,
+  clicked_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY idx_aff_click_bm_time (bookmaker_code, clicked_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  id            CHAR(36) NOT NULL,
+  email         VARCHAR(160) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_admin_users_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  token_hash CHAR(64) NOT NULL,
+  email      VARCHAR(160) NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_admin_sessions_token (token_hash),
+  KEY idx_admin_sessions_exp (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO site_settings (setting_key, setting_value) VALUES
+  ('max_ads_per_page', '3'),
+  ('live_feed_limit', '5'),
+  ('live_feed_ad_after_row', '3'),
+  ('live_odds_badge_enabled', '1'),
+  ('site_brand_prefix', 'SwapMy'),
+  ('site_brand_accent', 'Slip'),
+  ('site_hero_title', 'Free Bet Code Converter'),
+  ('site_hero_subtitle', 'Instantly convert, merge, inspect, and extract booking codes across 19 bookmakers in Nigeria, Ghana, Kenya, and international markets. Totally free for everyone.'),
+  ('site_footer_tagline', 'Nigeria, Ghana, Kenya & International'),
+  ('site_footer_disclaimer', '18+ Please bet responsibly'),
+  ('telegram_card_enabled', '1'),
+  ('telegram_card_title', 'Telegram Bot'),
+  ('telegram_card_handle', '@swapmyslipBot'),
+  ('telegram_card_url', 'https://t.me/swapmyslipBot'),
+  ('telegram_card_description', 'Forward any booking code or bet slip screenshot in Telegram to convert instantly and receive live match score & prediction alerts.'),
+  ('telegram_card_button_label', 'Copy @swapmyslipBot'),
+  ('buy_me_a_coffee_enabled', '1'),
+  ('buy_me_a_coffee_url', 'https://buymeacoffee.com/swapmyslip'),
+  ('buy_me_a_coffee_label', 'Buy Me a Coffee'),
+  ('buy_me_a_coffee_title', 'Support SwapMySlip'),
+  ('buy_me_a_coffee_description', 'SwapMySlip is totally free for every bettor. Support server costs & new bookmaker routes with a coffee.'),
+  ('contact_email', 'support@swapmyslip.app'),
+  ('contact_whatsapp_url', 'https://wa.me/2348000000000'),
+  ('contact_telegram_url', 'https://t.me/swapmyslipBot'),
+  ('social_x_url', 'https://x.com/swapmyslip'),
+  ('social_instagram_url', 'https://instagram.com/swapmyslip'),
+  ('social_facebook_url', 'https://facebook.com/swapmyslip')
+ON DUPLICATE KEY UPDATE setting_key = setting_key;
 
 -- -----------------------------------------------------------------------------
 -- 9. TRIGGERS (SOURCE-ONLY & SAME-BOOKMAKER MERGE ENFORCEMENT)
