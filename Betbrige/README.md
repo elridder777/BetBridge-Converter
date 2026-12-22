@@ -5,7 +5,7 @@ Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for *
 ## Included Features (Synced with Frontend)
 - **Brand, Logo & Direct Admin Routing**: Rebranded to **SwapMySlip** (`SwapMy` white + `Slip` cyan `#06B6D4` in both header and footer logos; `@swapmyslipBot`, `https://swapmyslip.app`). Admin Console links are removed from header/footer and accessed directly via `/#admin` or `/admin`.
 - **MySQL Storage for Converted Codes & Live Counts**: `converted_codes` table tracks every conversion with live totals displayed on **Home**, **Login / Sign Up**, and **Admin Dashboard**.
-- **Live Odds Fluctuation Badge**: Config flag (`live_odds_badge_enabled`) exposes the real-time `LIVE` badge indicator status next to converted target odds.
+- **Live Odds Fluctuation Badge**: Config flag (`live_odds_badge_enabled`) exposes the real-time `LIVE` badge indicator status next to converted target odds, alongside `movement_colors` / `odds_movement_colors` (`up`: green `#22C55E` / `#4ADE80`, `down`: red `#EF4444` / `#F87171`, `neutral`: cyan `#22D3EE`).
 - **Live Conversions Feed Rules**: Capped at **5 recent routes** (`live_feed_limit = 5`) with the in-feed native sponsor slot positioned after the **3rd** conversion row (`live_feed_ad_after_row = 3`).
 - **Ad Inventory Cap (3 Ads Max Per Page)**: `ad_placements` table enforces **3 ads max per page** across 5 allowed slots:
   - Home (`3`): `left-sidebar` (300×250), `right-sidebar` (300×250 below **Support SwapMySlip**), `feed-native` (Fluid×56 after 3rd row)

@@ -89,6 +89,7 @@ class PublicConfigController
             'limit' => $limit,
             'ad_after_row' => $settings['live_feed']['ad_after_row'],
             'live_odds_badge' => $settings['live_odds_badge']['enabled'],
+            'odds_movement_colors' => $settings['live_odds_badge']['movement_colors'],
             'entries' => $entries,
         ]);
     }

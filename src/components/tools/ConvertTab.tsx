@@ -455,7 +455,11 @@ export function ConvertTab({
               </div>
               <p
                 className={`mt-1 font-mono text-[18px] font-bold tabular-nums transition-colors ${
-                  totalDirection === 'down' && !livePaused ? 'text-amber-300' : 'text-[#22D3EE]'
+                  !livePaused && totalDirection === 'up'
+                    ? 'text-[#4ADE80]'
+                    : !livePaused && totalDirection === 'down'
+                    ? 'text-[#F87171]'
+                    : 'text-[#22D3EE]'
                 }`}
               >
                 {liveTargetTotalOdds.toFixed(2)}
@@ -465,7 +469,7 @@ export function ConvertTab({
               <p className="text-[11px] text-[#667982]">Odds Variance</p>
               <p
                 className={`mt-1 font-mono text-[18px] font-bold tabular-nums ${
-                  oddsDelta >= 0 ? 'text-[#22D3EE]' : 'text-amber-400'
+                  oddsDelta > 0 ? 'text-[#4ADE80]' : oddsDelta < 0 ? 'text-[#F87171]' : 'text-[#94A6AE]'
                 }`}
               >
                 {oddsDelta >= 0 ? '+' : ''}
@@ -534,9 +538,9 @@ export function ConvertTab({
                         key={`${selection.id}-${seq}`}
                         className={`py-2.5 px-3 text-right font-mono font-semibold tabular-nums rounded-sm ${
                           !livePaused && direction === 'up'
-                            ? 'animate-odds-up text-[#67E8F9]'
+                            ? 'animate-odds-up text-[#4ADE80]'
                             : !livePaused && direction === 'down'
-                            ? 'animate-odds-down text-amber-300'
+                            ? 'animate-odds-down text-[#F87171]'
                             : 'text-[#EFF4F6]'
                         }`}
                       >
@@ -548,7 +552,7 @@ export function ConvertTab({
                           {direction !== 'live' && !livePaused && (
                             <span
                               className={`text-[9px] leading-none ${
-                                direction === 'up' ? 'text-[#22D3EE]' : 'text-amber-400'
+                                direction === 'up' ? 'text-[#22C55E]' : 'text-[#EF4444]'
                               }`}
                               aria-hidden="true"
                             >
@@ -559,7 +563,7 @@ export function ConvertTab({
                       </td>
                       <td
                         className={`py-2.5 px-3.5 text-right font-mono text-[12px] tabular-nums ${
-                          deltaPercent >= 0 ? 'text-[#22D3EE]' : 'text-amber-400'
+                          deltaPercent > 0 ? 'text-[#4ADE80]' : deltaPercent < 0 ? 'text-[#F87171]' : 'text-[#94A6AE]'
                         }`}
                       >
                         {deltaPercent >= 0 ? '+' : ''}

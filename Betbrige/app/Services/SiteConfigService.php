@@ -96,6 +96,7 @@ class SiteConfigService
             ],
             'live_odds_badge' => [
                 'enabled' => ($rows['live_odds_badge_enabled'] ?? '1') === '1',
+                'movement_colors' => config('betbridge.live_odds_badge.movement_colors'),
             ],
             'site' => [
                 'brandPrefix' => (string) ($rows['site_brand_prefix'] ?? config('betbridge.site.brand_prefix')),

@@ -42,6 +42,13 @@ return [
 
     'live_odds_badge' => [
         'enabled' => (bool) env('LIVE_ODDS_BADGE_ENABLED', true),
+        'movement_colors' => [
+            'up' => '#22C55E',
+            'up_text' => '#4ADE80',
+            'down' => '#EF4444',
+            'down_text' => '#F87171',
+            'neutral' => '#22D3EE',
+        ],
     ],
 
     'live_feed' => [

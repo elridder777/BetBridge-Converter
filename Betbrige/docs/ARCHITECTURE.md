@@ -151,7 +151,7 @@ All wired inside `/Betbrige/routes/api.php`.
 ## 4. Platform Features & Policy Sync (SwapMySlip)
 - **Brand, Logo & Hidden Admin Routing:** Rebranded to **SwapMySlip** (`SwapMy` white + `Slip` cyan `#06B6D4` in both header and footer logos; `@swapmyslipBot`, `https://swapmyslip.app`). Admin links are removed from header and footer; operators access the console via `/#admin` or `/admin`.
 - **Converted Codes Log & Live Counters:** `ProcessConversionJob` records completed jobs in `converted_codes` so totals update live on Home, Login/Sign Up, and Admin Overview (`GET /v1/config/public`, `GET /v1/admin/converted-codes`).
-- **Live Odds Fluctuation Badge:** Controlled via `live_odds_badge_enabled` in `site_settings`.
+- **Live Odds Fluctuation Badge:** Controlled via `live_odds_badge_enabled` in `site_settings` and exposes `movement_colors` (`GET /v1/config/public`) / `odds_movement_colors` (`GET /v1/conversions/public-feed`) with green (`#22C55E` / `#4ADE80`) for increasing odds, red (`#EF4444` / `#F87171`) for reducing odds, and cyan (`#22D3EE`) for neutral live state.
 - **Live Conversions Feed:** Capped at **5 recent routes** (`live_feed_limit = 5`) with an in-feed native ad placed after the **3rd** row (`live_feed_ad_after_row = 3`).
 - **Ad Placement Cap (3 Ads Max Per Page):** `ad_placements` and `SiteConfigService::saveAdPlacement()` allow only 5 slots (`left-sidebar`, `right-sidebar` below Support SwapMySlip, `feed-native` after 3rd feed row, `safebets-leaderboard`, `predictions-leaderboard`) and reject more than **3 active ads per page**.
 - **Buy Me a Coffee / Support SwapMySlip:** Stored in `site_settings` (`buy_me_a_coffee_*`) and managed via `PUT /v1/admin/settings/support` with strict `http://`/`https://` URL validation.
