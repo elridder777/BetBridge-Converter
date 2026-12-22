@@ -565,15 +565,17 @@ CREATE TABLE IF NOT EXISTS converted_codes (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ad_placements (
-  slot_id    ENUM('left-sidebar', 'right-sidebar', 'feed-native', 'safebets-leaderboard', 'predictions-leaderboard') NOT NULL,
-  page_group ENUM('home', 'safe-bets', 'predictions') NOT NULL DEFAULT 'home',
-  dimensions VARCHAR(32) NOT NULL,
-  brand_name VARCHAR(120) NOT NULL,
-  headline   VARCHAR(200) NOT NULL,
-  cta_text   VARCHAR(48) NOT NULL DEFAULT 'Claim Offer',
-  target_url VARCHAR(512) NOT NULL,
-  is_active  TINYINT(1) NOT NULL DEFAULT 1,
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  slot_id     ENUM('left-sidebar', 'right-sidebar', 'feed-native', 'safebets-leaderboard', 'predictions-leaderboard') NOT NULL,
+  page_group  ENUM('home', 'safe-bets', 'predictions') NOT NULL DEFAULT 'home',
+  dimensions  VARCHAR(32) NOT NULL,
+  ad_format   ENUM('link', 'html', 'javascript') NOT NULL DEFAULT 'link',
+  brand_name  VARCHAR(120) NOT NULL,
+  headline    VARCHAR(200) NULL,
+  cta_text    VARCHAR(48) NOT NULL DEFAULT 'Claim Offer',
+  target_url  VARCHAR(512) NULL,
+  custom_code MEDIUMTEXT NULL,
+  is_active   TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (slot_id),
   KEY idx_ad_page_active (page_group, is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

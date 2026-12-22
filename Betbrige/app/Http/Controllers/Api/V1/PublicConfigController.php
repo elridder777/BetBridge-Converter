@@ -42,6 +42,24 @@ class PublicConfigController
         $ads = DB::table('ad_placements')
             ->where('is_active', 1)
             ->get()
+            ->map(function ($ad) {
+                $format = $ad->ad_format ?? 'link';
+                $code = (string) ($ad->custom_code ?? '');
+                return [
+                    'slot_id' => $ad->slot_id,
+                    'page_group' => $ad->page_group ?? 'home',
+                    'dimensions' => $ad->dimensions ?? '',
+                    'ad_format' => $format,
+                    'brand_name' => $ad->brand_name,
+                    'headline' => $ad->headline,
+                    'cta_text' => $ad->cta_text,
+                    'target_url' => $ad->target_url,
+                    'custom_code' => $code,
+                    'sandbox' => $format === 'link' ? null : (SiteConfigService::AD_SANDBOX_POLICIES[$format] ?? SiteConfigService::AD_SANDBOX_POLICIES['html']),
+                    'srcdoc' => ($format !== 'link' && $code !== '') ? $this->configService->buildSandboxedAdSrcDoc($format, $code) : null,
+                    'updated_at' => $ad->updated_at,
+                ];
+            })
             ->keyBy('slot_id');
 
         return response()->json([
@@ -54,6 +72,8 @@ class PublicConfigController
             'settings' => $settings,
             'ads' => [
                 'max_per_page' => SiteConfigService::MAX_ADS_PER_PAGE,
+                'allowed_formats' => SiteConfigService::ALLOWED_AD_FORMATS,
+                'sandbox_policies' => SiteConfigService::AD_SANDBOX_POLICIES,
                 'placements' => $ads,
             ],
             'bookmakers' => $bookmakers,

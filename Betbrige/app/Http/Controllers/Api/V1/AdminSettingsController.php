@@ -215,6 +215,9 @@ class AdminSettingsController
     {
         return response()->json([
             'max_per_page' => SiteConfigService::MAX_ADS_PER_PAGE,
+            'allowed_formats' => SiteConfigService::ALLOWED_AD_FORMATS,
+            'max_code_length' => SiteConfigService::MAX_AD_CODE_LENGTH,
+            'sandbox_policies' => SiteConfigService::AD_SANDBOX_POLICIES,
             'allowed_slots' => SiteConfigService::ALLOWED_AD_SLOTS,
             'placements' => DB::table('ad_placements')->get()->keyBy('slot_id'),
         ]);
@@ -222,14 +225,17 @@ class AdminSettingsController
 
     /**
      * PUT /v1/admin/ads/{slotId}
+     * Supports link banners, custom HTML code, and JavaScript ad network tags.
      */
     public function saveAd(Request $request, string $slotId): JsonResponse
     {
         $validated = $request->validate([
+            'ad_format' => ['nullable', 'string', 'in:link,html,javascript'],
             'brand_name' => ['required', 'string', 'max:120'],
-            'headline' => ['required', 'string', 'max:200'],
+            'headline' => ['nullable', 'string', 'max:200'],
             'cta_text' => ['nullable', 'string', 'max:48'],
-            'target_url' => ['required', 'string', 'max:512'],
+            'target_url' => ['nullable', 'string', 'max:512'],
+            'custom_code' => ['nullable', 'string', 'max:' . SiteConfigService::MAX_AD_CODE_LENGTH],
         ]);
 
         try {

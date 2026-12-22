@@ -543,7 +543,10 @@ app.delete('/api/admin/affiliates/:bookmakerId', requireAdmin, (req, res) => {
   res.json({ cleared: true, bookmakerId: id });
 });
 
-// Protected: Save or Clear Ad Slot placements (3 ads max per page)
+// Protected: Save or Clear Ad Slot placements (3 ads max per page; supports link, html, javascript)
+const ALLOWED_AD_FORMATS = new Set(['link', 'html', 'javascript']);
+const MAX_AD_CODE_LENGTH = 20000;
+
 app.put('/api/admin/ads/:slotId', requireAdmin, (req, res) => {
   const slotId = String(req.params.slotId || '');
   const meta = ALLOWED_AD_SLOTS[slotId];
@@ -559,23 +562,66 @@ app.put('/api/admin/ads/:slotId', requireAdmin, (req, res) => {
     return;
   }
   const body = req.body || {};
-  const urlCheck = validateHttpUrl(body.targetUrl, false);
+  const rawFormat = typeof body.adFormat === 'string' ? body.adFormat.toLowerCase().trim() : 'link';
+  if (!ALLOWED_AD_FORMATS.has(rawFormat)) {
+    res.status(422).json({ error: 'Ad format must be link, html, or javascript.' });
+    return;
+  }
+  const adFormat = rawFormat as 'link' | 'html' | 'javascript';
+  const brandName = clampText(body.brandName, '', 120);
+  if (brandName.length < 2) {
+    res.status(422).json({ error: 'Brand name (2+ chars) is required.' });
+    return;
+  }
+
+  const urlCheck = validateHttpUrl(body.targetUrl, adFormat !== 'link');
   if (!urlCheck.valid) {
     res.status(422).json({ error: `Destination URL: ${urlCheck.error}` });
     return;
   }
-  const brandName = clampText(body.brandName, '', 120);
-  const headline = clampText(body.headline, '', 200);
-  if (brandName.length < 2 || headline.length < 6) {
-    res.status(422).json({ error: 'Brand name (2+ chars) and headline (6+ chars) are required.' });
+
+  if (adFormat === 'link') {
+    const headline = clampText(body.headline, '', 200);
+    if (headline.length < 6) {
+      res.status(422).json({ error: 'Headline (6+ chars) is required for link ads.' });
+      return;
+    }
+    const placement = {
+      slotId,
+      adFormat: 'link',
+      brandName,
+      headline,
+      ctaText: clampText(body.ctaText, 'Learn More', 48),
+      targetUrl: urlCheck.url,
+      customCode: '',
+      updatedAt: new Date().toISOString(),
+    };
+    configState.adPlacements[slotId] = placement;
+    persistConfigState();
+    res.json({ saved: true, placement });
     return;
   }
+
+  const customCode = typeof body.customCode === 'string' ? body.customCode.trim() : '';
+  if (!customCode) {
+    res.status(422).json({
+      error: adFormat === 'javascript' ? 'Paste JavaScript code or a <script> ad tag.' : 'Paste HTML ad code.',
+    });
+    return;
+  }
+  if (customCode.length > MAX_AD_CODE_LENGTH) {
+    res.status(422).json({ error: `Ad code must be ${MAX_AD_CODE_LENGTH} characters or fewer.` });
+    return;
+  }
+
   const placement = {
     slotId,
+    adFormat,
     brandName,
-    headline,
-    ctaText: clampText(body.ctaText, 'Learn More', 48),
+    headline: clampText(body.headline, '', 200),
+    ctaText: clampText(body.ctaText, '', 48),
     targetUrl: urlCheck.url,
+    customCode,
     updatedAt: new Date().toISOString(),
   };
   configState.adPlacements[slotId] = placement;

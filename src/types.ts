@@ -227,12 +227,16 @@ export type AdSlotId =
   | 'safebets-leaderboard'
   | 'predictions-leaderboard';
 
+export type AdFormat = 'link' | 'html' | 'javascript';
+
 export interface CustomAdPlacement {
   slotId: AdSlotId;
+  adFormat?: AdFormat;
   brandName: string;
   headline: string;
   ctaText: string;
   targetUrl: string;
+  customCode?: string;
   updatedAt: string;
 }
 

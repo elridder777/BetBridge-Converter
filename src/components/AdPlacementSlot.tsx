@@ -1,5 +1,11 @@
 import { ArrowUpRight, Megaphone } from 'lucide-react';
 import type { AdSlotId, CustomAdPlacement } from '../types';
+import {
+  buildAdSrcDoc,
+  getAdIframeHeight,
+  getAdSandboxAttr,
+  normalizeAdFormat,
+} from '../utils/ads';
 import { validateSupportUrl } from '../utils/support';
 
 export type AdSlotVariant = 'leaderboard' | 'rectangle' | 'inline';
@@ -15,7 +21,8 @@ interface AdPlacementSlotProps {
 
 /**
  * Public read-only sponsor ad slot.
- * Editing, placing, and clearing ads is restricted to the authenticated Admin Dashboard.
+ * HTML and JavaScript creatives execute strictly inside an isolated sandboxed iframe
+ * (never granting allow-same-origin or allow-top-navigation).
  */
 export function AdPlacementSlot({
   slotId,
@@ -26,6 +33,92 @@ export function AdPlacementSlot({
   className = '',
 }: AdPlacementSlotProps) {
   if (placement) {
+    const adFormat = normalizeAdFormat(placement.adFormat);
+    const customCode = (placement.customCode || '').trim();
+
+    if ((adFormat === 'html' || adFormat === 'javascript') && customCode) {
+      const iframeHeight = getAdIframeHeight(variant);
+      const srcDoc = buildAdSrcDoc(adFormat, customCode);
+      const sandbox = getAdSandboxAttr(adFormat);
+
+      if (variant === 'inline') {
+        return (
+          <div
+            data-testid={`ad-slot-${slotId}`}
+            data-ad-format={adFormat}
+            className={`px-4 py-2 bg-[#06B6D4]/[0.05] border-y border-[#1B262B] space-y-1 ${className}`}
+            aria-label={`Sponsored in-feed ad by ${placement.brandName}`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#667982]">
+              <span className="truncate min-w-0">
+                Ad · {placement.brandName}
+              </span>
+              <span className="uppercase shrink-0">{adFormat === 'javascript' ? 'JS' : 'HTML'} · {dimensions}</span>
+            </div>
+            <iframe
+              title={`Sponsor ad: ${placement.brandName}`}
+              srcDoc={srcDoc}
+              sandbox={sandbox}
+              referrerPolicy="no-referrer-when-downgrade"
+              loading="lazy"
+              style={{ height: `${iframeHeight}px` }}
+              className="w-full border-0 rounded bg-transparent block"
+            />
+          </div>
+        );
+      }
+
+      if (variant === 'leaderboard') {
+        return (
+          <div
+            data-testid={`ad-slot-${slotId}`}
+            data-ad-format={adFormat}
+            className={`rounded-xl border border-[#06B6D4]/30 bg-[#101619] px-4 py-2.5 space-y-1.5 ${className}`}
+            aria-label={`Sponsored ad by ${placement.brandName}`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#667982]">
+              <span className="truncate min-w-0">Sponsored · {placement.brandName}</span>
+              <span className="uppercase shrink-0">{adFormat === 'javascript' ? 'JS' : 'HTML'} · {dimensions}</span>
+            </div>
+            <div className="w-full flex justify-center overflow-hidden">
+              <iframe
+                title={`Sponsor ad: ${placement.brandName}`}
+                srcDoc={srcDoc}
+                sandbox={sandbox}
+                referrerPolicy="no-referrer-when-downgrade"
+                loading="lazy"
+                style={{ height: `${iframeHeight}px` }}
+                className="w-full max-w-[728px] border-0 rounded bg-transparent block"
+              />
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div
+          data-testid={`ad-slot-${slotId}`}
+          data-ad-format={adFormat}
+          className={`rounded-xl border border-[#06B6D4]/30 bg-[#101619] p-3 space-y-2 ${className}`}
+          aria-label={`Sponsored ad by ${placement.brandName}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#667982]">
+            <span className="truncate min-w-0">Sponsored · {placement.brandName}</span>
+            <span className="uppercase shrink-0">{adFormat === 'javascript' ? 'JS' : 'HTML'} · {dimensions}</span>
+          </div>
+          <iframe
+            title={`Sponsor ad: ${placement.brandName}`}
+            srcDoc={srcDoc}
+            sandbox={sandbox}
+            referrerPolicy="no-referrer-when-downgrade"
+            loading="lazy"
+            style={{ height: `${iframeHeight}px` }}
+            className="w-full border-0 rounded bg-transparent block"
+          />
+        </div>
+      );
+    }
+
     const safeUrlCheck = validateSupportUrl(placement.targetUrl || '');
     const safeHref = safeUrlCheck.valid ? safeUrlCheck.normalizedUrl : undefined;
 

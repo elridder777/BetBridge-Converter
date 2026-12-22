@@ -17,6 +17,15 @@ class SiteConfigService
 
     public const MAX_ADS_PER_PAGE = 3;
 
+    public const ALLOWED_AD_FORMATS = ['link', 'html', 'javascript'];
+
+    public const MAX_AD_CODE_LENGTH = 20000;
+
+    public const AD_SANDBOX_POLICIES = [
+        'html' => 'allow-popups allow-popups-to-escape-sandbox',
+        'javascript' => 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms',
+    ];
+
     /**
      * Validate that a URL uses http:// or https:// and reject dangerous schemes.
      */
@@ -179,22 +188,73 @@ class SiteConfigService
             throw new InvalidArgumentException('Maximum of ' . self::MAX_ADS_PER_PAGE . ' ads per page reached.');
         }
 
-        $targetUrl = $this->sanitizeHttpUrl($payload['target_url'] ?? '', false);
+        $adFormat = strtolower(trim((string) ($payload['ad_format'] ?? 'link')));
+        if (! in_array($adFormat, self::ALLOWED_AD_FORMATS, true)) {
+            throw new InvalidArgumentException('Ad format must be link, html, or javascript.');
+        }
+
+        $brandName = mb_substr(trim((string) ($payload['brand_name'] ?? '')), 0, 120);
+        if (mb_strlen($brandName) < 2) {
+            throw new InvalidArgumentException('Brand name (at least 2 characters) is required.');
+        }
+
+        $targetUrl = $this->sanitizeHttpUrl($payload['target_url'] ?? '', $adFormat !== 'link');
+
+        if ($adFormat === 'link') {
+            $headline = mb_substr(trim((string) ($payload['headline'] ?? '')), 0, 200);
+            if (mb_strlen($headline) < 6) {
+                throw new InvalidArgumentException('Headline (at least 6 characters) is required for link ads.');
+            }
+            $ctaText = mb_substr(trim((string) ($payload['cta_text'] ?? 'Claim Offer')), 0, 48);
+            $customCode = null;
+        } else {
+            $customCode = trim((string) ($payload['custom_code'] ?? ''));
+            if ($customCode === '') {
+                throw new InvalidArgumentException(
+                    $adFormat === 'javascript'
+                        ? 'Paste JavaScript code or a <script> ad tag.'
+                        : 'Paste HTML ad code.'
+                );
+            }
+            if (mb_strlen($customCode) > self::MAX_AD_CODE_LENGTH) {
+                throw new InvalidArgumentException('Ad code must be ' . self::MAX_AD_CODE_LENGTH . ' characters or fewer.');
+            }
+            $headline = mb_substr(trim((string) ($payload['headline'] ?? '')), 0, 200) ?: null;
+            $ctaText = mb_substr(trim((string) ($payload['cta_text'] ?? '')), 0, 48) ?: '';
+        }
 
         DB::table('ad_placements')->updateOrInsert(
             ['slot_id' => $slotId],
             [
                 'page_group' => $meta['page_group'],
                 'dimensions' => $meta['dimensions'],
-                'brand_name' => mb_substr(trim((string) $payload['brand_name']), 0, 120),
-                'headline' => mb_substr(trim((string) $payload['headline']), 0, 200),
-                'cta_text' => mb_substr(trim((string) ($payload['cta_text'] ?? 'Claim Offer')), 0, 48),
-                'target_url' => $targetUrl,
+                'ad_format' => $adFormat,
+                'brand_name' => $brandName,
+                'headline' => $headline,
+                'cta_text' => $ctaText,
+                'target_url' => $targetUrl !== '' ? $targetUrl : null,
+                'custom_code' => $customCode,
                 'is_active' => 1,
                 'updated_at' => now(),
             ]
         );
 
         return (array) DB::table('ad_placements')->where('slot_id', $slotId)->first();
+    }
+
+    /**
+     * Wrap HTML or JavaScript ad snippets into an isolated HTML document for sandboxed iframe srcdoc rendering.
+     */
+    public function buildSandboxedAdSrcDoc(string $adFormat, string $rawCode): string
+    {
+        $code = trim($rawCode);
+        $body = ($adFormat === 'javascript' && ! preg_match('/<script[\s>]/i', $code))
+            ? "<script>{$code}</script>"
+            : $code;
+
+        return '<!doctype html><html lang="en"><head><meta charset="utf-8" />'
+            . '<base target="_blank" rel="noopener noreferrer sponsored" />'
+            . '<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;color:#EFF4F6;overflow:hidden;display:flex;align-items:center;justify-content:center}img,iframe{max-width:100%;max-height:100%;border:0}</style>'
+            . '</head><body>' . $body . '</body></html>';
     }
 }

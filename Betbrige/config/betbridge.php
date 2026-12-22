@@ -58,6 +58,12 @@ return [
 
     'ads' => [
         'max_per_page' => (int) env('MAX_ADS_PER_PAGE', 3),
+        'allowed_formats' => ['link', 'html', 'javascript'],
+        'max_code_length' => (int) env('MAX_AD_CODE_LENGTH', 20000),
+        'sandbox_policies' => [
+            'html' => 'allow-popups allow-popups-to-escape-sandbox',
+            'javascript' => 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms',
+        ],
         'slots' => [
             'left-sidebar' => ['page' => 'home', 'dimensions' => '300x250', 'label' => 'Left Sidebar Spot'],
             'right-sidebar' => ['page' => 'home', 'dimensions' => '300x250', 'label' => 'Right Sidebar Spot (Below Support SwapMySlip)'],

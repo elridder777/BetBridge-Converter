@@ -59,13 +59,26 @@ return new class extends Migration
                 ])->primary();
                 $table->enum('page_group', ['home', 'safe-bets', 'predictions'])->default('home');
                 $table->string('dimensions', 32);
+                $table->enum('ad_format', ['link', 'html', 'javascript'])->default('link');
                 $table->string('brand_name', 120);
-                $table->string('headline', 200);
+                $table->string('headline', 200)->nullable();
                 $table->string('cta_text', 48)->default('Claim Offer');
-                $table->string('target_url', 512);
+                $table->string('target_url', 512)->nullable();
+                $table->mediumText('custom_code')->nullable();
                 $table->boolean('is_active')->default(true);
                 $table->dateTime('updated_at', 3)->useCurrent()->useCurrentOnUpdate();
                 $table->index(['page_group', 'is_active'], 'idx_ad_page_active');
+            });
+        } else {
+            Schema::table('ad_placements', function (Blueprint $table) {
+                if (! Schema::hasColumn('ad_placements', 'ad_format')) {
+                    $table->enum('ad_format', ['link', 'html', 'javascript'])->default('link')->after('dimensions');
+                }
+                if (! Schema::hasColumn('ad_placements', 'custom_code')) {
+                    $table->mediumText('custom_code')->nullable()->after('target_url');
+                }
+                $table->string('headline', 200)->nullable()->change();
+                $table->string('target_url', 512)->nullable()->change();
             });
         }
 

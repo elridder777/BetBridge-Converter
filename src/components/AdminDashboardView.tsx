@@ -44,6 +44,7 @@ import { AdminSocialSettings } from './AdminSocialSettings';
 import { AdminSupportSettings } from './AdminSupportSettings';
 import { BOOKMAKER_MAP } from '../data/mockData';
 import { BookmakerMark } from './BookmakerBadge';
+import { describeAdSnippet, normalizeAdFormat } from '../utils/ads';
 import type {
   AdSlotId,
   BookmakerAffiliateConfig,
@@ -874,7 +875,7 @@ export function AdminDashboardView({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-[13px] text-[#94A6AE]">
-              Enforced cap: <strong className="text-[#EFF4F6]">3 ads max per page</strong> (Home: 3 slots — Left Sidebar, below Support SwapMySlip & after 3rd feed row; Safe Bets & Predictions: 1 slot each).
+              Enforced cap: <strong className="text-[#EFF4F6]">3 ads max per page</strong> — supports <strong className="text-[#EFF4F6]">Link Banners</strong>, <strong className="text-[#EFF4F6]">HTML Code</strong> &amp; <strong className="text-[#EFF4F6]">JavaScript Tags</strong>.
             </p>
             <span className="font-mono text-[12px] text-[#22D3EE] tabular-nums">
               {stats.bookedSlots} of {stats.totalSlots} slots active
@@ -885,6 +886,7 @@ export function AdminDashboardView({
             {(Object.keys(AD_SLOT_META) as AdSlotId[]).map((slotId) => {
               const meta = AD_SLOT_META[slotId];
               const live = adPlacements[slotId];
+              const liveFormat = live ? normalizeAdFormat(live.adFormat) : null;
               return (
                 <div
                   key={slotId}
@@ -905,7 +907,7 @@ export function AdminDashboardView({
                           live ? 'text-[#22D3EE]' : 'text-[#667982]'
                         }`}
                       >
-                        {live ? 'LIVE' : 'OPEN'}
+                        {live ? `LIVE · ${liveFormat === 'javascript' ? 'JS' : liveFormat === 'html' ? 'HTML' : 'LINK'}` : 'OPEN'}
                       </span>
                     </div>
 
@@ -914,15 +916,33 @@ export function AdminDashboardView({
                         <p className="text-[11px] text-[#22D3EE] font-medium">
                           Sponsored · {live.brandName}
                         </p>
-                        <p className="text-[12px] text-[#EFF4F6] leading-snug">{live.headline}</p>
-                        <p className="text-[11px] text-[#667982] truncate inline-flex items-center gap-1">
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                          <span>{live.targetUrl}</span>
-                        </p>
+                        {liveFormat === 'link' ? (
+                          <>
+                            <p className="text-[12px] text-[#EFF4F6] leading-snug">{live.headline}</p>
+                            {live.targetUrl && (
+                              <p className="text-[11px] text-[#667982] truncate inline-flex items-center gap-1 max-w-full">
+                                <ExternalLink className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{live.targetUrl}</span>
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-[12px] text-[#EFF4F6] leading-snug">
+                              {describeAdSnippet(liveFormat || 'html', live.customCode || '')}
+                              <span className="text-[#667982] font-mono text-[11px] ml-2">
+                                {(live.customCode || '').length.toLocaleString()} chars
+                              </span>
+                            </p>
+                            <p className="font-mono text-[10px] text-[#667982] truncate">
+                              {(live.customCode || '').replace(/\s+/g, ' ').slice(0, 72)}
+                            </p>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <div className="rounded-lg border border-dashed border-[#1B262B] bg-[#080B0D]/60 p-3 text-[12px] text-[#667982]">
-                        No active sponsor assigned. Placeholder renders publicly until booked.
+                        No active sponsor assigned. Supports Link, HTML, or JavaScript creatives.
                       </div>
                     )}
                   </div>
