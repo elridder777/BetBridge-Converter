@@ -7,10 +7,11 @@ Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for *
 - **MySQL Storage for Converted Codes & Live Counts**: `converted_codes` table tracks every conversion with live totals displayed on **Home**, **Login / Sign Up**, and **Admin Dashboard**.
 - **Live Odds Fluctuation Badge**: Config flag (`live_odds_badge_enabled`) exposes the real-time `LIVE` badge indicator status next to converted target odds, alongside `movement_colors` / `odds_movement_colors` (`up`: green `#22C55E` / `#4ADE80`, `down`: red `#EF4444` / `#F87171`, `neutral`: cyan `#22D3EE`).
 - **Live Conversions Feed Rules**: Capped at **5 recent routes** (`live_feed_limit = 5`) with the in-feed native sponsor slot positioned after the **3rd** conversion row (`live_feed_ad_after_row = 3`).
-- **Ad Inventory Cap (3 Ads Max Per Page) & Creative Formats**: `ad_placements` enforces **3 ads max per page** across 5 allowed slots and supports **Link Banners** (`link`), **Custom HTML** (`html`), and **JavaScript Ad Tags** (`javascript`, up to 20,000 chars, rendered inside isolated sandboxed iframes without `allow-same-origin`):
-  - Home (`3`): `left-sidebar` (300×250), `right-sidebar` (300×250 below **Support SwapMySlip**), `feed-native` (Fluid×56 after 3rd row)
-  - Safe Bets (`1`): `safebets-leaderboard` (728×90)
-  - Predictions (`1`): `predictions-leaderboard` (728×90)
+- **Ad Inventory Cap (3 Ads Max Per Page) & Creative Formats**: `ad_placements` enforces **3 ads max per page** across 7 allowed slots and supports **Link Banners** (`link`), **Custom HTML** (`html`), and **JavaScript Ad Tags** (`javascript`, up to 20,000 chars, rendered inside isolated sandboxed iframes without `allow-same-origin`):
+  - Home / Converter (`3`): `left-sidebar` (300×250), `right-sidebar` (300×250 below **Support SwapMySlip**), `feed-native` (Fluid×56 after 3rd row)
+  - All Other Public Pages — After Header & Before Footer (`2`, excluded on Home/Converter & Admin): `page-header-leaderboard` (728×90), `page-footer-leaderboard` (728×90)
+  - Safe Bets (`1` + `2` shared = `3` max): `safebets-leaderboard` (728×90)
+  - Predictions (`1` + `2` shared = `3` max): `predictions-leaderboard` (728×90)
 - **Buy Me a Coffee / Support SwapMySlip**: Managed from **Admin → Support & Coffee** (`site_settings` keys `buy_me_a_coffee_*`) with URL validation blocking unsafe schemes.
 - **Bookmaker Affiliate & Referral Codes**: Per-bookmaker `affiliate_code`, `referral_url`, `affiliate_enabled`, `affiliate_clicks` columns + `affiliate_click_events` table and click-tracking endpoint (`POST /v1/bookmakers/{code}/affiliate-click`).
 - **Contact Us & Follow Us Footer Links**: Configurable `contact_email`, `contact_whatsapp_url`, `contact_telegram_url`, `social_x_url`, `social_instagram_url`, and `social_facebook_url` stored in `site_settings`, styled in official brand colors (Email `#EA4335`, WhatsApp `#25D366`, Telegram `#26A5E4`, X `#FFFFFF`, Instagram gradient, Facebook `#1877F2`) above the final brand/links/Buy Me a Coffee footer row with tightened **32px** vertical spacing below the Live Conversions Feed.

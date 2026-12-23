@@ -45,10 +45,12 @@ class PublicConfigController
             ->map(function ($ad) {
                 $format = $ad->ad_format ?? 'link';
                 $code = (string) ($ad->custom_code ?? '');
+                $slotMeta = SiteConfigService::ALLOWED_AD_SLOTS[$ad->slot_id] ?? [];
                 return [
                     'slot_id' => $ad->slot_id,
-                    'page_group' => $ad->page_group ?? 'home',
-                    'dimensions' => $ad->dimensions ?? '',
+                    'page_group' => $ad->page_group ?? ($slotMeta['page_group'] ?? 'home'),
+                    'dimensions' => $ad->dimensions ?? ($slotMeta['dimensions'] ?? ''),
+                    'exclude_pages' => $slotMeta['exclude_pages'] ?? [],
                     'ad_format' => $format,
                     'brand_name' => $ad->brand_name,
                     'headline' => $ad->headline,

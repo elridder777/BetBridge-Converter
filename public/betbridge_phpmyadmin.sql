@@ -250,8 +250,8 @@ CREATE TABLE IF NOT EXISTS `bankroll_entries` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `ad_placements` (
-  `slot_id` ENUM('left-sidebar', 'right-sidebar', 'feed-native', 'safebets-leaderboard', 'predictions-leaderboard') NOT NULL,
-  `page_group` ENUM('home', 'safe-bets', 'predictions') NOT NULL DEFAULT 'home',
+  `slot_id` ENUM('left-sidebar', 'right-sidebar', 'feed-native', 'page-header-leaderboard', 'page-footer-leaderboard', 'safebets-leaderboard', 'predictions-leaderboard') NOT NULL,
+  `page_group` ENUM('home', 'global', 'safe-bets', 'predictions') NOT NULL DEFAULT 'home',
   `dimensions` VARCHAR(32) NOT NULL,
   `ad_format` ENUM('link', 'html', 'javascript') NOT NULL DEFAULT 'link',
   `brand_name` VARCHAR(120) NOT NULL,

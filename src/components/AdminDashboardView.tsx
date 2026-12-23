@@ -875,9 +875,9 @@ export function AdminDashboardView({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-[13px] text-[#94A6AE]">
-              Enforced cap: <strong className="text-[#EFF4F6]">3 ads max per page</strong> — supports <strong className="text-[#EFF4F6]">Link Banners</strong>, <strong className="text-[#EFF4F6]">HTML Code</strong> &amp; <strong className="text-[#EFF4F6]">JavaScript Tags</strong>.
+              Enforced cap: <strong className="text-[#EFF4F6]">3 ads max per page</strong> — <strong className="text-[#EFF4F6]">After Header &amp; Before Footer</strong> appear on all pages except Home/Converter. Supports <strong className="text-[#EFF4F6]">Link Banners</strong>, <strong className="text-[#EFF4F6]">HTML Code</strong> &amp; <strong className="text-[#EFF4F6]">JavaScript Tags</strong>.
             </p>
-            <span className="font-mono text-[12px] text-[#22D3EE] tabular-nums">
+            <span className="font-mono text-[12px] text-[#22D3EE] tabular-nums shrink-0">
               {stats.bookedSlots} of {stats.totalSlots} slots active
             </span>
           </div>

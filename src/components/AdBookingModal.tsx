@@ -29,6 +29,16 @@ export const AD_SLOT_META: Record<
     dimensions: 'Fluid × 56',
     estImpressions: '36,200+ daily views',
   },
+  'page-header-leaderboard': {
+    name: 'After Header (All Pages Except Home)',
+    dimensions: '728 × 90',
+    estImpressions: '41,500+ daily views',
+  },
+  'page-footer-leaderboard': {
+    name: 'Before Footer (All Pages Except Home)',
+    dimensions: '728 × 90',
+    estImpressions: '34,800+ daily views',
+  },
   'safebets-leaderboard': {
     name: 'Safe Bets Leaderboard',
     dimensions: '728 × 90',

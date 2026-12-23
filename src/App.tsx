@@ -48,6 +48,7 @@ import { AuthModal } from './components/AuthModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { ToastStack } from './components/ToastStack';
 import { AdBookingModal } from './components/AdBookingModal';
+import { AdPlacementSlot } from './components/AdPlacementSlot';
 import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
@@ -659,6 +660,18 @@ export default function App() {
       />
 
       <main className="flex-1">
+        {activeRoute !== 'converter' && activeRoute !== 'admin' && (
+          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 pt-5">
+            <AdPlacementSlot
+              slotId="page-header-leaderboard"
+              variant="leaderboard"
+              dimensions="728 × 90"
+              label="Header Ad"
+              placement={adPlacements['page-header-leaderboard']}
+            />
+          </div>
+        )}
+
         {activeRoute === 'converter' && (
           <ConverterWorkspace
             activeTab={activeToolTab}
@@ -794,6 +807,18 @@ export default function App() {
               onBackHome={() => handleNavigate('converter')}
             />
           ))}
+
+        {activeRoute !== 'converter' && activeRoute !== 'admin' && (
+          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 pt-2 pb-6">
+            <AdPlacementSlot
+              slotId="page-footer-leaderboard"
+              variant="leaderboard"
+              dimensions="728 × 90"
+              label="Footer Ad"
+              placement={adPlacements['page-footer-leaderboard']}
+            />
+          </div>
+        )}
       </main>
 
       <Footer

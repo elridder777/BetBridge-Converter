@@ -224,6 +224,8 @@ export type AdSlotId =
   | 'left-sidebar'
   | 'right-sidebar'
   | 'feed-native'
+  | 'page-header-leaderboard'
+  | 'page-footer-leaderboard'
   | 'safebets-leaderboard'
   | 'predictions-leaderboard';
 
