@@ -225,9 +225,7 @@ export type AdSlotId =
   | 'right-sidebar'
   | 'feed-native'
   | 'page-header-leaderboard'
-  | 'page-footer-leaderboard'
-  | 'safebets-leaderboard'
-  | 'predictions-leaderboard';
+  | 'page-footer-leaderboard';
 
 export type AdFormat = 'link' | 'html' | 'javascript';
 

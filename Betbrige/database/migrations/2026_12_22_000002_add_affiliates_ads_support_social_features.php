@@ -56,10 +56,8 @@ return new class extends Migration
                     'feed-native',
                     'page-header-leaderboard',
                     'page-footer-leaderboard',
-                    'safebets-leaderboard',
-                    'predictions-leaderboard',
                 ])->primary();
-                $table->enum('page_group', ['home', 'global', 'safe-bets', 'predictions'])->default('home');
+                $table->enum('page_group', ['home', 'global'])->default('home');
                 $table->string('dimensions', 32);
                 $table->enum('ad_format', ['link', 'html', 'javascript'])->default('link');
                 $table->string('brand_name', 120);
@@ -82,8 +80,9 @@ return new class extends Migration
                 $table->string('headline', 200)->nullable()->change();
                 $table->string('target_url', 512)->nullable()->change();
             });
-            DB::statement("ALTER TABLE ad_placements MODIFY COLUMN slot_id ENUM('left-sidebar','right-sidebar','feed-native','page-header-leaderboard','page-footer-leaderboard','safebets-leaderboard','predictions-leaderboard') NOT NULL");
-            DB::statement("ALTER TABLE ad_placements MODIFY COLUMN page_group ENUM('home','global','safe-bets','predictions') NOT NULL DEFAULT 'home'");
+            DB::table('ad_placements')->whereIn('slot_id', ['safebets-leaderboard', 'predictions-leaderboard'])->delete();
+            DB::statement("ALTER TABLE ad_placements MODIFY COLUMN slot_id ENUM('left-sidebar','right-sidebar','feed-native','page-header-leaderboard','page-footer-leaderboard') NOT NULL");
+            DB::statement("ALTER TABLE ad_placements MODIFY COLUMN page_group ENUM('home','global') NOT NULL DEFAULT 'home'");
         }
 
         if (! Schema::hasTable('site_settings')) {

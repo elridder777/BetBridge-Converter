@@ -39,16 +39,6 @@ export const AD_SLOT_META: Record<
     dimensions: '728 × 90',
     estImpressions: '34,800+ daily views',
   },
-  'safebets-leaderboard': {
-    name: 'Safe Bets Leaderboard',
-    dimensions: '728 × 90',
-    estImpressions: '19,400+ daily views',
-  },
-  'predictions-leaderboard': {
-    name: 'Predictions Leaderboard',
-    dimensions: '728 × 90',
-    estImpressions: '21,800+ daily views',
-  },
 };
 
 const FORMAT_OPTIONS: Array<{ id: AdFormat; label: string; hint: string; icon: typeof Link2 }> = [

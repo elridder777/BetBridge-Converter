@@ -13,8 +13,6 @@ class SiteConfigService
         'feed-native' => ['page_group' => 'home', 'dimensions' => 'Fluidx56'],
         'page-header-leaderboard' => ['page_group' => 'global', 'dimensions' => '728x90', 'exclude_pages' => ['home', 'converter', 'admin']],
         'page-footer-leaderboard' => ['page_group' => 'global', 'dimensions' => '728x90', 'exclude_pages' => ['home', 'converter', 'admin']],
-        'safebets-leaderboard' => ['page_group' => 'safe-bets', 'dimensions' => '728x90'],
-        'predictions-leaderboard' => ['page_group' => 'predictions', 'dimensions' => '728x90'],
     ];
 
     public const MAX_ADS_PER_PAGE = 3;

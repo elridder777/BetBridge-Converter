@@ -9,9 +9,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { BOOKMAKER_MAP, SAFE_BET_TIERS } from '../data/mockData';
-import type { CustomAdPlacement, PlanTier, Selection } from '../types';
+import type { PlanTier, Selection } from '../types';
 import { isTierUnlocked } from '../utils/betting';
-import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
 
 interface SafeBetsViewProps {
@@ -20,7 +19,6 @@ interface SafeBetsViewProps {
   onSendToConverter: (code: string, bookmakerId: string) => void;
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
-  adPlacement?: CustomAdPlacement;
 }
 
 export function SafeBetsView({
@@ -29,7 +27,6 @@ export function SafeBetsView({
   onSendToConverter,
   onSendToOptimiser,
   onNotify,
-  adPlacement,
 }: SafeBetsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterPlan, setFilterPlan] = useState<'all' | PlanTier>('all');
@@ -261,14 +258,6 @@ export function SafeBetsView({
           );
         })}
       </div>
-
-      <AdPlacementSlot
-        slotId="safebets-leaderboard"
-        variant="leaderboard"
-        dimensions="728 × 90"
-        label="Advertisement"
-        placement={adPlacement}
-      />
     </div>
   );
 }

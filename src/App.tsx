@@ -707,14 +707,12 @@ export default function App() {
             onSendToConverter={handleSendToConverter}
             onSendToOptimiser={handleSendToOptimiser}
             onNotify={notify}
-            adPlacement={adPlacements['safebets-leaderboard']}
           />
         )}
 
         {activeRoute === 'predictions' && (
           <PredictionsView
             onAddToOptimiser={handleAddPredictionToOptimiser}
-            adPlacement={adPlacements['predictions-leaderboard']}
           />
         )}
 

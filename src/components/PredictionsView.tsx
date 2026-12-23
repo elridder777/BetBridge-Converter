@@ -1,19 +1,16 @@
 import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { PREDICTIONS_DATA, PREDICTIONS_HERO_IMAGE } from '../data/mockData';
-import type { CustomAdPlacement, PredictionItem, Selection } from '../types';
-import { AdPlacementSlot } from './AdPlacementSlot';
+import type { PredictionItem, Selection } from '../types';
 
 interface PredictionsViewProps {
   onAddToOptimiser: (selection: Selection) => void;
-  adPlacement?: CustomAdPlacement;
 }
 
 const LEAGUES = ['All', 'Premier League', 'La Liga', 'Serie A', 'Bundesliga', 'Champions League', 'NPFL', 'GPL', 'KPL'];
 
 export function PredictionsView({
   onAddToOptimiser,
-  adPlacement,
 }: PredictionsViewProps) {
   const [leagueFilter, setLeagueFilter] = useState('All');
   const [query, setQuery] = useState('');
@@ -211,14 +208,6 @@ export function PredictionsView({
           ))}
         </div>
       )}
-
-      <AdPlacementSlot
-        slotId="predictions-leaderboard"
-        variant="leaderboard"
-        dimensions="728 × 90"
-        label="Advertisement"
-        placement={adPlacement}
-      />
     </div>
   );
 }

@@ -21,8 +21,6 @@ const ALLOWED_AD_SLOTS: Record<string, { pageGroup: string; dimensions: string }
   'feed-native': { pageGroup: 'home', dimensions: 'Fluidx56' },
   'page-header-leaderboard': { pageGroup: 'global', dimensions: '728x90' },
   'page-footer-leaderboard': { pageGroup: 'global', dimensions: '728x90' },
-  'safebets-leaderboard': { pageGroup: 'safe-bets', dimensions: '728x90' },
-  'predictions-leaderboard': { pageGroup: 'predictions', dimensions: '728x90' },
 };
 
 const MAX_ADS_PER_PAGE = 3;

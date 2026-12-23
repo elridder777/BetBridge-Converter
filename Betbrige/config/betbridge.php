@@ -70,8 +70,6 @@ return [
             'feed-native' => ['page' => 'home', 'dimensions' => 'Fluidx56', 'label' => 'Live Feed Native Row (After 3rd)'],
             'page-header-leaderboard' => ['page' => 'global', 'exclude_pages' => ['home', 'converter', 'admin'], 'dimensions' => '728x90', 'label' => 'After Header (All Pages Except Home)'],
             'page-footer-leaderboard' => ['page' => 'global', 'exclude_pages' => ['home', 'converter', 'admin'], 'dimensions' => '728x90', 'label' => 'Before Footer (All Pages Except Home)'],
-            'safebets-leaderboard' => ['page' => 'safe-bets', 'dimensions' => '728x90', 'label' => 'Safe Bets Leaderboard'],
-            'predictions-leaderboard' => ['page' => 'predictions', 'dimensions' => '728x90', 'label' => 'Predictions Leaderboard'],
         ],
     ],
 
