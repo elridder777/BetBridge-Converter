@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     Route::get('/config/public', [PublicConfigController::class, 'show']);
     Route::get('/conversions/public-feed', [PublicConfigController::class, 'publicFeed']);
+    Route::post('/translate', [ConversionController::class, 'translate']);
     Route::post('/bookmakers/{code}/affiliate-click', [PublicConfigController::class, 'trackAffiliateClick']);
 
     // Web Admin Auth endpoints (public login / one-time first-run setup)

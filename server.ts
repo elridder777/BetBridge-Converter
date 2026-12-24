@@ -5,6 +5,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
+import { BOOKMAKER_MAP, BOOKMAKERS, resolveBookingSlip } from './src/data/mockData.ts';
+import { buildTargetCatalog } from './src/data/targetCatalog.ts';
+import { canConvertRoute } from './src/utils/betting.ts';
+import {
+  convertSlipWithTranslator,
+  translateSelections,
+  type RawSourceSelection,
+  type TargetCatalogEvent,
+} from './src/utils/schemaTranslator.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -290,6 +299,67 @@ app.use((_req, res, next) => {
 // Public website configuration (read-only, zero secrets)
 app.get('/api/public-config', (_req, res) => {
   res.json(configState);
+});
+
+// Deterministic Sports Betting Schema Translator & Entity Resolution Engine
+app.post('/api/translate', (req, res) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object') {
+    res.status(422).json({ error: 'Invalid JSON request body.' });
+    return;
+  }
+  const sourceBookmaker = typeof body.source_bookmaker === 'string' ? body.source_bookmaker.trim().slice(0, 64) : '';
+  const targetBookmaker = typeof body.target_bookmaker === 'string' ? body.target_bookmaker.trim().slice(0, 64) : '';
+  if (!sourceBookmaker || !targetBookmaker) {
+    res.status(422).json({ error: 'Both source_bookmaker and target_bookmaker are required.' });
+    return;
+  }
+  if (!Array.isArray(body.source_selections) || !Array.isArray(body.target_catalog)) {
+    res.status(422).json({ error: 'source_selections and target_catalog must be JSON arrays.' });
+    return;
+  }
+  if (body.source_selections.length > 200 || body.target_catalog.length > 500) {
+    res.status(422).json({ error: 'Payload exceeds maximum supported batch size.' });
+    return;
+  }
+
+  const output = translateSelections({
+    source_bookmaker: sourceBookmaker,
+    target_bookmaker: targetBookmaker,
+    source_selections: body.source_selections as RawSourceSelection[],
+    target_catalog: body.target_catalog as TargetCatalogEvent[],
+  });
+
+  // Return ONLY the exact canonical JSON schema with no extra wrapper
+  res.json(output);
+});
+
+// Booking Code Converter powered by the deterministic Entity Resolution & Schema Translator
+app.post('/api/convert', (req, res) => {
+  const startedAt = Date.now();
+  const body = req.body || {};
+  const code = typeof body.code === 'string' ? body.code.trim().toUpperCase().slice(0, 64) : '';
+  const sourceId = typeof body.source_bookmaker === 'string' ? body.source_bookmaker.trim().toLowerCase() : '';
+  const targetId = typeof body.target_bookmaker === 'string' ? body.target_bookmaker.trim().toLowerCase() : '';
+
+  if (code.length < 3) {
+    res.status(422).json({ error: 'Booking code must be at least 3 characters.' });
+    return;
+  }
+  const routeCheck = canConvertRoute(sourceId, targetId, BOOKMAKERS);
+  if (!routeCheck.valid) {
+    res.status(422).json({ error: routeCheck.reason || 'Invalid conversion route.' });
+    return;
+  }
+
+  const sourceBookmaker = BOOKMAKER_MAP[sourceId];
+  const targetBookmaker = BOOKMAKER_MAP[targetId];
+  const slip = resolveBookingSlip(code, sourceId);
+  const catalog = buildTargetCatalog(targetBookmaker);
+  const durationMs = Math.max(120, Date.now() - startedAt);
+  const result = convertSlipWithTranslator(slip, sourceBookmaker, targetBookmaker, catalog, durationMs);
+
+  res.json(result);
 });
 
 // Track bookmaker affiliate click (validates bookmaker ID allowlist)

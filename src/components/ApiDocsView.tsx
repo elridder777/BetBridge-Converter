@@ -40,6 +40,56 @@ print(res.json())`,
 }`,
   },
   {
+    id: 'translate',
+    method: 'POST',
+    path: '/v1/translate',
+    summary: 'Deterministic Entity Resolution & Canonical Market Translator (strict squad isolation, ±15m kickoff window, ≥85% confidence).',
+    curl: `curl -X POST https://api.swapmyslip.app/v1/translate \\
+  -H "Content-Type: application/json" \\
+  -d '{"source_bookmaker":"Sportybet","target_bookmaker":"Bet9ja","source_selections":[...],"target_catalog":[...]}'`,
+    js: `const res = await fetch("/api/translate", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    source_bookmaker: "Sportybet",
+    target_bookmaker: "Bet9ja",
+    source_selections: [...],
+    target_catalog: [...]
+  })
+});
+const translated = await res.json();`,
+    python: `res = requests.post(
+    "https://api.swapmyslip.app/v1/translate",
+    json={
+        "source_bookmaker": "Sportybet",
+        "target_bookmaker": "Bet9ja",
+        "source_selections": [...],
+        "target_catalog": [...]
+    }
+)`,
+    response: `{
+  "source_bookmaker": "Sportybet",
+  "target_bookmaker": "Bet9ja",
+  "summary": { "total_input": 5, "matched": 2, "skipped": 3 },
+  "converted_selections": [
+    {
+      "source_event": "Manchester United FC vs Arsenal",
+      "target_event_id": "B9-MUN-ARS-101",
+      "target_event_name": "Man Utd vs Arsenal",
+      "confidence_score": 0.99,
+      "canonical_market": "TOTAL_GOALS",
+      "target_market_id": "S_OU",
+      "target_outcome_id": "12",
+      "specifier": "2.5",
+      "status": "MATCHED"
+    }
+  ],
+  "skipped_selections": [
+    { "source_event": "Arsenal vs Chelsea", "source_market": "1X2: 1", "reason": "NOT_FOUND" }
+  ]
+}`,
+  },
+  {
     id: 'merge',
     method: 'POST',
     path: '/v1/merge',

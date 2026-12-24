@@ -9,7 +9,7 @@ import type {
   RiskLevel,
   Selection,
   BankrollEntry,
-} from '../types';
+} from '../types.ts';
 
 export const CURRENCY_CONFIG: Record<CurrencyCode, { symbol: string; rateFromNGN: number; label: string }> = {
   NGN: { symbol: '₦', rateFromNGN: 1, label: 'Nigerian Naira' },

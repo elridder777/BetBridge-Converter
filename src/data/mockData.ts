@@ -7,8 +7,8 @@ import type {
   PredictionItem,
   SafeBetTier,
   Selection,
-} from '../types';
-import { calculateTotalOdds, generateDeterministicCode, hashString } from '../utils/betting';
+} from '../types.ts';
+import { calculateTotalOdds, generateDeterministicCode, hashString } from '../utils/betting.ts';
 
 export const SAMPLE_BETSLIP_IMAGE = '/src/assets/images/sample_betslip_ocr_1797843836039.jpg';
 export const PREDICTIONS_HERO_IMAGE = '/src/assets/images/predictions_stadium_hero_1797843838712.jpg';

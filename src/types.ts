@@ -68,11 +68,48 @@ export interface ConversionResult {
     sourceOdds: number;
     targetOdds: number;
     deltaPercent: number;
+    entityMatch?: {
+      source_event: string;
+      target_event_id: string;
+      target_event_name: string;
+      confidence_score: number;
+      canonical_market: '1X2' | 'TOTAL_GOALS' | 'BTTS' | 'DOUBLE_CHANCE' | 'HANDICAP' | 'COMBO';
+      target_market_id: string;
+      target_outcome_id: string;
+      specifier: string | null;
+      status: 'MATCHED';
+    };
   }>;
   skippedSelections: Array<{
     selection: Selection;
     reason: string;
+    reasonCode?: 'NOT_FOUND' | 'MARKET_UNAVAILABLE' | 'LOW_CONFIDENCE' | 'LIVE_EVENT';
   }>;
+  translation?: {
+    source_bookmaker: string;
+    target_bookmaker: string;
+    summary: {
+      total_input: number;
+      matched: number;
+      skipped: number;
+    };
+    converted_selections: Array<{
+      source_event: string;
+      target_event_id: string;
+      target_event_name: string;
+      confidence_score: number;
+      canonical_market: '1X2' | 'TOTAL_GOALS' | 'BTTS' | 'DOUBLE_CHANCE' | 'HANDICAP' | 'COMBO';
+      target_market_id: string;
+      target_outcome_id: string;
+      specifier: string | null;
+      status: 'MATCHED';
+    }>;
+    skipped_selections: Array<{
+      source_event: string;
+      source_market: string;
+      reason: 'NOT_FOUND' | 'MARKET_UNAVAILABLE' | 'LOW_CONFIDENCE' | 'LIVE_EVENT';
+    }>;
+  };
 }
 
 export interface MergeResult {

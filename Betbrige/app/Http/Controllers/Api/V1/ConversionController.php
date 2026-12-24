@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Services\ConversionService;
+use App\Services\SchemaTranslatorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -104,5 +105,28 @@ class ConversionController
             'live_odds_badge' => (bool) config('betbridge.live_odds_badge.enabled', true),
             'data' => $rows,
         ]);
+    }
+
+    /**
+     * Deterministic Sports Betting Schema Translator & Entity Resolution Engine.
+     * Returns ONLY the exact canonical JSON schema without extra wrapper keys.
+     */
+    public function translate(Request $request, SchemaTranslatorService $translator): JsonResponse
+    {
+        $validated = $request->validate([
+            'source_bookmaker' => ['required', 'string', 'max:64'],
+            'target_bookmaker' => ['required', 'string', 'max:64'],
+            'source_selections' => ['required', 'array', 'max:200'],
+            'target_catalog' => ['required', 'array', 'max:500'],
+        ]);
+
+        $output = $translator->translate(
+            $validated['source_bookmaker'],
+            $validated['target_bookmaker'],
+            $validated['source_selections'],
+            $validated['target_catalog']
+        );
+
+        return response()->json($output);
     }
 }

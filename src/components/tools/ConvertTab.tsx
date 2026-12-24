@@ -13,14 +13,16 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { BOOKMAKERS, BOOKMAKER_MAP, resolveBookingSlip } from '../../data/mockData';
+import { buildTargetCatalog } from '../../data/targetCatalog';
 import type { ConversionResult, Selection } from '../../types';
 import {
   canConvertRoute,
-  convertBookingCode,
   getTargetBookmakers,
 } from '../../utils/betting';
+import { convertSlipWithTranslator } from '../../utils/schemaTranslator';
 import { BookmakerMark } from '../BookmakerBadge';
 import { LiveStatusBadge } from '../LiveStatusBadge';
+import { SchemaTranslatorPanel } from './SchemaTranslatorPanel';
 
 interface ConvertTabProps {
   sourceBookmakerId: string;
@@ -150,7 +152,7 @@ export function ConvertTab({
     onChangeTarget(prevSource);
   };
 
-  const handleConvert = (e?: React.FormEvent) => {
+  const handleConvert = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const cleaned = bookingCode.trim().toUpperCase();
     if (!cleaned) {
@@ -173,21 +175,63 @@ export function ConvertTab({
     setIsConverting(true);
     setProgressStep(1);
 
-    window.setTimeout(() => setProgressStep(2), 500);
-    window.setTimeout(() => setProgressStep(3), 1050);
+    const step2Timer = window.setTimeout(() => setProgressStep(2), 180);
+    const step3Timer = window.setTimeout(() => setProgressStep(3), 380);
+    const startedAt = performance.now();
 
-    window.setTimeout(() => {
-      const slip = resolveBookingSlip(cleaned, sourceBookmakerId);
-      const conversion = convertBookingCode(
-        slip,
-        BOOKMAKER_MAP[targetBookmakerId],
-        BOOKMAKER_MAP[sourceBookmakerId]
-      );
-      setResult(conversion);
-      setIsConverting(false);
-      setProgressStep(0);
-      onConversionComplete(conversion);
-    }, 1500);
+    try {
+      const response = await fetch('/api/convert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cleaned,
+          source_bookmaker: sourceBookmakerId,
+          target_bookmaker: targetBookmakerId,
+        }),
+      });
+
+      if (response.ok) {
+        const data = (await response.json()) as ConversionResult;
+        window.clearTimeout(step2Timer);
+        window.clearTimeout(step3Timer);
+        setResult(data);
+        setIsConverting(false);
+        setProgressStep(0);
+        onConversionComplete(data);
+        return;
+      }
+
+      if (response.status === 422) {
+        const errPayload = (await response.json().catch(() => null)) as { error?: string } | null;
+        window.clearTimeout(step2Timer);
+        window.clearTimeout(step3Timer);
+        setError(errPayload?.error ?? 'Unable to convert this booking code.');
+        setIsConverting(false);
+        setProgressStep(0);
+        return;
+      }
+    } catch {
+      // Offline / static preview fallback using the identical deterministic engine
+    }
+
+    const slip = resolveBookingSlip(cleaned, sourceBookmakerId);
+    const targetBookie = BOOKMAKER_MAP[targetBookmakerId];
+    const sourceBookie = BOOKMAKER_MAP[sourceBookmakerId];
+    const catalog = buildTargetCatalog(targetBookie);
+    const conversion = convertSlipWithTranslator(
+      slip,
+      sourceBookie,
+      targetBookie,
+      catalog,
+      Math.max(120, Math.round(performance.now() - startedAt))
+    );
+
+    window.clearTimeout(step2Timer);
+    window.clearTimeout(step3Timer);
+    setResult(conversion);
+    setIsConverting(false);
+    setProgressStep(0);
+    onConversionComplete(conversion);
   };
 
   const handleCopyCode = (code: string) => {
@@ -517,7 +561,7 @@ export function ConvertTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1B262B] bg-[#101619]">
-                  {liveMatchedSelections.map(({ selection, sourceOdds, liveOdds, deltaPercent, direction, seq }) => (
+                  {liveMatchedSelections.map(({ selection, sourceOdds, liveOdds, deltaPercent, direction, seq, entityMatch }) => (
                     <tr key={selection.id} className="hover:bg-[#151D21]">
                       <td className="py-2.5 px-3.5">
                         <p className="font-medium text-[#EFF4F6]">
@@ -525,11 +569,27 @@ export function ConvertTab({
                         </p>
                         <p className="text-[11px] text-[#667982]">
                           {selection.league} · {selection.kickoff}
+                          {entityMatch && (
+                            <span className="ml-1.5 font-mono text-[#22D3EE]">
+                              · {Math.round(entityMatch.confidence_score * 100)}% match
+                            </span>
+                          )}
                         </p>
+                        {entityMatch && (
+                          <p className="text-[10px] font-mono text-[#667982] mt-0.5 truncate max-w-[260px]">
+                            {entityMatch.target_event_id} → {entityMatch.target_event_name}
+                          </p>
+                        )}
                       </td>
                       <td className="py-2.5 px-3.5">
                         <p className="text-[#EFF4F6]">{selection.pick}</p>
                         <p className="text-[11px] text-[#667982]">{selection.market}</p>
+                        {entityMatch && (
+                          <p className="text-[10px] font-mono text-[#94A6AE] mt-0.5">
+                            {entityMatch.canonical_market} · m:{entityMatch.target_market_id} o:{entityMatch.target_outcome_id}
+                            {entityMatch.specifier ? ` (${entityMatch.specifier})` : ''}
+                          </p>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-[#94A6AE] tabular-nums">
                         {sourceOdds.toFixed(2)}
@@ -584,13 +644,20 @@ export function ConvertTab({
                 <span>Skipped Pre-Match / Unavailable Markets ({result.skippedSelections.length})</span>
               </div>
               <div className="divide-y divide-amber-500/15">
-                {result.skippedSelections.map(({ selection, reason }) => (
+                {result.skippedSelections.map(({ selection, reason, reasonCode }) => (
                   <div key={selection.id} className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                     <div>
                       <p className="text-[13px] font-medium text-[#EFF4F6]">
                         {selection.homeTeam} vs {selection.awayTeam} — {selection.market}: {selection.pick}
                       </p>
-                      <p className="text-[12px] text-amber-200/80">{reason}</p>
+                      <p className="text-[12px] text-amber-200/80">
+                        {reasonCode && (
+                          <span className="font-mono text-[11px] font-semibold text-amber-300 mr-1.5">
+                            [{reasonCode}]
+                          </span>
+                        )}
+                        {reason}
+                      </p>
                     </div>
                     <span className="font-mono text-[12px] text-[#94A6AE] tabular-nums shrink-0">
                       @{selection.odds.toFixed(2)}
@@ -602,6 +669,12 @@ export function ConvertTab({
           )}
         </div>
       )}
+
+      {/* Interactive Schema Translator & Entity Resolution JSON Inspector/Runner */}
+      <SchemaTranslatorPanel
+        latestTranslation={result?.translation ?? null}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

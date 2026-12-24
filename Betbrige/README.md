@@ -4,6 +4,7 @@ Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for *
 
 ## Included Features (Synced with Frontend)
 - **Brand, Logo & Direct Admin Routing**: Rebranded to **SwapMySlip** (`SwapMy` white + `Slip` cyan `#06B6D4` in both header and footer logos; `@swapmyslipBot`, `https://swapmyslip.app`). Admin Console links are removed from header/footer and accessed directly via `/#admin` or `/admin`.
+- **Deterministic Schema Translator & Entity Resolution Engine (`POST /v1/translate`)**: `SchemaTranslatorService` normalizes team names (accents, punctuation, club suffixes, `United -> Utd`), enforces a strict **±15-minute** kickoff window, isolates senior/youth (`U17`/`U19`/`U21`/`U23`)/reserve (`II`/`B`/`Reserves`)/women's (`Women`/`W`) squads, requires **≥ 0.85 confidence**, maps canonical markets (`1X2`, `TOTAL_GOALS`, `BTTS`/`GG`/`NG`, `DOUBLE_CHANCE`, `HANDICAP`, `COMBO`), and returns exact JSON output with structured skip reasons (`NOT_FOUND`, `MARKET_UNAVAILABLE`, `LOW_CONFIDENCE`, `LIVE_EVENT`).
 - **MySQL Storage for Converted Codes & Live Counts**: `converted_codes` table tracks every conversion with live totals displayed on **Home**, **Login / Sign Up**, and **Admin Dashboard**.
 - **Live Odds Fluctuation Badge**: Config flag (`live_odds_badge_enabled`) exposes the real-time `LIVE` badge indicator status next to converted target odds, alongside `movement_colors` / `odds_movement_colors` (`up`: green `#22C55E` / `#4ADE80`, `down`: red `#EF4444` / `#F87171`, `neutral`: cyan `#22D3EE`).
 - **Live Conversions Feed Rules**: Capped at **5 recent routes** (`live_feed_limit = 5`) with the in-feed native sponsor slot positioned after the **3rd** conversion row (`live_feed_ad_after_row = 3`).
@@ -20,7 +21,7 @@ Production-ready **Laravel 11 + MySQL 8.0 + Redis 7 + S3** backend package for *
 - `database/schema/betbridge_phpmyadmin.sql` — Zero-`DELIMITER` phpMyAdmin-ready SQL import file (MySQL 8.0+ / MariaDB 10.4+).
 - `database/migrations/` — Initial schema migration + incremental `2026_12_22_000002_add_affiliates_ads_support_social_features.php` (including `admin_users`, `admin_sessions`, and site/telegram `site_settings`).
 - `database/seeders/BookmakerAndMarketSeeder.php` — Seeds all 19 bookmakers (with `Gokabet` & `Stake` source-only, `base_url` for referral codes), canonical markets, `site_settings`, and sample `converted_codes`.
-- `app/Services/` — `SiteConfigService`, `QuotaService`, `EntityMatcherService`, `PreMatchGuardService`, `ConversionService`, `MergeService`, `SsrfGuard`, `TelegramWebhookService`.
+- `app/Services/` — `SchemaTranslatorService`, `SiteConfigService`, `QuotaService`, `EntityMatcherService`, `PreMatchGuardService`, `ConversionService`, `MergeService`, `SsrfGuard`, `TelegramWebhookService`.
 - `app/Http/Controllers/Api/V1/` — `AdminAuthController`, `PublicConfigController`, and `AdminSettingsController` for web admin login/bootstrap, public config, live feed (5 rows), referral clicks, branding/hero/footer/Telegram Bot, Buy Me a Coffee, Contact/Social links, ad placements (3 max/page), and stored converted codes log.
 - `app/Http/Middleware/` — `AuthenticateAdmin`, `AuthenticateApiKey` & `IdempotencyMiddleware`.
 - `app/Jobs/ProcessConversionJob.php` — Queue worker with layer-2 target capability guard and quota rollback.
