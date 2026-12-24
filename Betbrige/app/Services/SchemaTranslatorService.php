@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CanonicalMarkets;
 use Illuminate\Support\Str;
 
 /**
@@ -177,7 +178,15 @@ class SchemaTranslatorService
                 ?? (($targetEvent['home_team'] ?? '') . ' vs ' . ($targetEvent['away_team'] ?? ''))
             ));
 
-            $converted[] = [
+            $meta30 = CanonicalMarkets::resolve(
+                $rawMarket,
+                $rawOutcome,
+                $sel['specifier'] ?? $sel['line'] ?? null,
+                $teams['home'],
+                $teams['away']
+            );
+
+            $row = [
                 'source_event' => $teams['display'],
                 'target_event_id' => (string) $targetEvent['event_id'],
                 'target_event_name' => $targetEventName,
@@ -188,6 +197,12 @@ class SchemaTranslatorService
                 'specifier' => $matchedMarket['raw_specifier'] ?? $matchedMarket['specifier'] ?? $canonical['specifier'] ?? null,
                 'status' => 'MATCHED',
             ];
+            if ($meta30 !== null) {
+                $row['canonical_market_key'] = $meta30['canonical_key'];
+                $row['canonical_market_name'] = $meta30['full_name'];
+                $row['short_form'] = $meta30['short_badge'];
+            }
+            $converted[] = $row;
         }
 
         return [
@@ -373,7 +388,8 @@ class SchemaTranslatorService
         $o = Str::lower(Str::ascii(trim($rawOutcome)));
         $combined = "{$m} {$o}";
 
-        if (preg_match('/\b(corner|booking|card|yellow|red card|player|shot|sot|goalscorer|throw|offside|foul)\b/', $combined)) {
+        // Exclude unsupported niche markets outside the 30-market dictionary (corners, throw-ins, offsides, fouls, shots)
+        if (preg_match('/\b(corners?|throws?|throw[\s-]*ins?|offsides?|fouls?|red\s*cards?|player\s*shots?|shots?\s*on\s*target|sot)\b/', $combined)) {
             return null;
         }
 
@@ -398,8 +414,11 @@ class SchemaTranslatorService
             return ['canonical_market' => 'COMBO', 'outcome' => strtoupper(str_replace(' ', '_', $o)), 'specifier' => $this->normalizeNumber($explicitSpecifier ?? $m)];
         }
 
-        // BTTS (GG / NG)
-        if (preg_match('/\b(btts|both teams|gg\s*\/?\s*ng|gg|ng)\b/', $m) || preg_match('/^(gg|ng)$/', $o)) {
+        // BTTS (GG / NG — guard against Goalscorer / 0-0 NG collision)
+        $isGoalscorerNg = (bool) preg_match('/\b(goal\s*scorer|goalscorer|scorer|fgs|ags|ngs|player)\b/', $m)
+            || (bool) preg_match('/\b(no\s*goal\s*scorer|no\s*goalscorer|no\s*scorer)\b/', $o)
+            || (bool) preg_match('/^\s*0\s*[-:]\s*0\s*$/', $o);
+        if (! $isGoalscorerNg && (preg_match('/\b(btts|both teams|gg\s*\/?\s*ng|gg|ng)\b/', $m) || preg_match('/^(gg|ng)$/', $o))) {
             if (preg_match('/\b(yes|gg|both)\b/', $o)) {
                 return ['canonical_market' => 'BTTS', 'outcome' => 'YES', 'specifier' => null];
             }
@@ -446,8 +465,9 @@ class SchemaTranslatorService
             return ['canonical_market' => 'HANDICAP', 'outcome' => $outcome, 'specifier' => $spec];
         }
 
-        // TOTAL_GOALS
-        if (preg_match('/\b(over\s*\/?\s*under|under\s*\/?\s*over|total\s*goals?|totals?|o\s*\/\s*u|u\s*\/\s*o|goals?)\b/', $m) || preg_match('/^(over|under|ov|un)\s*\d/', $o)) {
+        // TOTAL_GOALS (avoid swallowing YC, BP, 1H/2H O/U)
+        $isSpecializedOu = (bool) preg_match('/\b(yc|yellow|cards?|bp|bookings?|fh|ht|1st|first|2nd|second|shg|1h|2h|sh|penalt|pim)\b/', $m);
+        if (! $isSpecializedOu && (preg_match('/\b(over\s*\/?\s*under|under\s*\/?\s*over|total\s*goals?|totals?|o\s*\/\s*u|u\s*\/\s*o|goals?)\b/', $m) || preg_match('/^(over|under|ov|un)\s*\d/', $o))) {
             $isOver = (bool) preg_match('/\b(over|ov)\b|^o\s*\d/', $o);
             $isUnder = (bool) preg_match('/\b(under|un)\b|^u\s*\d/', $o);
             if (! $isOver && ! $isUnder) {
@@ -476,6 +496,16 @@ class SchemaTranslatorService
                 return ['canonical_market' => '1X2', 'outcome' => '2', 'specifier' => null];
             }
             return null;
+        }
+
+        // Delegate remaining markets to the 30-market canonical dictionary (with CS / NG disambiguation)
+        $resolved30 = CanonicalMarkets::resolve($rawMarket, $rawOutcome, $explicitSpecifier, $homeTeam, $awayTeam);
+        if ($resolved30 !== null) {
+            return [
+                'canonical_market' => $resolved30['canonical_key'],
+                'outcome' => $resolved30['outcome'],
+                'specifier' => $resolved30['specifier'],
+            ];
         }
 
         return null;
@@ -548,11 +578,12 @@ class SchemaTranslatorService
         string $awayTeam
     ): array {
         $upper = strtoupper(trim($marketLabel));
-        if (in_array($upper, ['1X2', 'TOTAL_GOALS', 'BTTS', 'DOUBLE_CHANCE', 'HANDICAP', 'COMBO'], true)) {
+        $knownKeys = array_merge(['1X2', 'TOTAL_GOALS', 'BTTS', 'DOUBLE_CHANCE', 'HANDICAP', 'COMBO'], CanonicalMarkets::allKeys());
+        if (in_array($upper, $knownKeys, true)) {
             $cleanOut = strtoupper(trim($outcomeLabel));
             if ($upper === 'BTTS') {
                 $cleanOut = in_array($cleanOut, ['GG', 'YES'], true) ? 'YES' : (in_array($cleanOut, ['NG', 'NO'], true) ? 'NO' : $cleanOut);
-            } elseif ($upper === '1X2') {
+            } elseif (in_array($upper, ['1X2', 'MATCH_RESULT', 'DRAW_NO_BET', 'FIRST_HALF_1X2', 'SECOND_HALF_1X2'], true)) {
                 $cleanOut = in_array($cleanOut, ['HOME', 'HOME WIN', '1'], true) ? '1' : (in_array($cleanOut, ['DRAW', 'X'], true) ? 'X' : (in_array($cleanOut, ['AWAY', 'AWAY WIN', '2'], true) ? '2' : $cleanOut));
             } elseif ($upper === 'DOUBLE_CHANCE') {
                 $cleanOut = (string) preg_replace('/[^A-Z0-9]/', '', $cleanOut);
@@ -560,7 +591,7 @@ class SchemaTranslatorService
             return [
                 'canonical' => $upper,
                 'outcome' => $cleanOut,
-                'specifier' => $this->normalizeNumber($specifier, $upper === 'HANDICAP'),
+                'specifier' => $this->normalizeNumber($specifier, in_array($upper, ['HANDICAP', 'ASIAN_HANDICAP', 'EUROPEAN_HANDICAP'], true)),
             ];
         }
 

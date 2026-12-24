@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\CanonicalMarkets;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -51,38 +52,70 @@ class BookmakerAndMarketSeeder extends Seeder
             );
         }
 
-        $markets = [
-            ['canonical_code' => '1X2', 'display_name' => 'Full Time Result', 'conflict_group' => 'FULL_TIME_RESULT', 'outcome_schema' => json_encode(['1', 'X', '2'])],
-            ['canonical_code' => 'DC', 'display_name' => 'Double Chance', 'conflict_group' => 'FULL_TIME_RESULT', 'outcome_schema' => json_encode(['1X', '12', 'X2'])],
-            ['canonical_code' => 'OU_2_5', 'display_name' => 'Over/Under 2.5 Goals', 'conflict_group' => 'TOTAL_GOALS_2_5', 'outcome_schema' => json_encode(['OVER_2_5', 'UNDER_2_5'])],
-            ['canonical_code' => 'BTTS', 'display_name' => 'Both Teams To Score', 'conflict_group' => 'BTTS', 'outcome_schema' => json_encode(['YES', 'NO'])],
-            ['canonical_code' => 'AH', 'display_name' => 'Asian Handicap', 'conflict_group' => 'HANDICAP', 'outcome_schema' => json_encode(['HOME', 'AWAY'])],
-            ['canonical_code' => '1UP_2UP', 'display_name' => 'Early Payout (1UP/2UP)', 'conflict_group' => 'FULL_TIME_RESULT', 'outcome_schema' => json_encode(['HOME_1UP', 'AWAY_1UP', 'HOME_2UP', 'AWAY_2UP'])],
-        ];
-
-        foreach ($markets as $m) {
+        foreach (CanonicalMarkets::DEFINITIONS as $def) {
+            $marketId = DB::table('markets')->where('canonical_code', $def['key'])->value('id') ?? (string) Str::uuid();
             DB::table('markets')->updateOrInsert(
-                ['canonical_code' => $m['canonical_code']],
-                array_merge($m, [
-                    'id' => DB::table('markets')->where('canonical_code', $m['canonical_code'])->value('id') ?? (string) Str::uuid(),
-                    'sport_id' => $sportId,
-                    'is_active' => 1,
-                ])
-            );
-        }
-
-        $bet9jaId = DB::table('bookmakers')->where('code', 'bet9ja')->value('id');
-        $bttsId = DB::table('markets')->where('canonical_code', 'BTTS')->value('id');
-        if ($bet9jaId && $bttsId) {
-            DB::table('bookmaker_market_aliases')->updateOrInsert(
-                ['bookmaker_id' => $bet9jaId, 'external_label' => 'GG/NG'],
+                ['canonical_code' => $def['key']],
                 [
-                    'id' => (string) Str::uuid(),
-                    'market_id' => $bttsId,
-                    'outcome_map' => json_encode(['GG' => 'YES', 'NG' => 'NO']),
+                    'id' => $marketId,
+                    'sport_id' => $sportId,
+                    'display_name' => $def['full_name'],
+                    'conflict_group' => strtoupper(str_replace([' ', '&'], ['_', 'AND'], $def['category'])),
+                    'outcome_schema' => json_encode([
+                        'short_form' => $def['default_short_form'],
+                        'aliases' => $def['aliases'],
+                        'requires_specifier' => $def['requires_specifier'],
+                        'example' => $def['outcome_example'],
+                    ]),
                     'is_active' => 1,
                 ]
             );
+        }
+
+        // Preserve legacy 1UP/2UP alias market seed
+        DB::table('markets')->updateOrInsert(
+            ['canonical_code' => '1UP_2UP'],
+            [
+                'id' => DB::table('markets')->where('canonical_code', '1UP_2UP')->value('id') ?? (string) Str::uuid(),
+                'sport_id' => $sportId,
+                'display_name' => 'Early Payout (1UP/2UP)',
+                'conflict_group' => 'CORE',
+                'outcome_schema' => json_encode(['HOME_1UP', 'AWAY_1UP', 'HOME_2UP', 'AWAY_2UP']),
+                'is_active' => 1,
+            ]
+        );
+
+        $bet9jaId = DB::table('bookmakers')->where('code', 'bet9ja')->value('id');
+        if ($bet9jaId) {
+            $aliasSeeds = [
+                ['label' => 'GG/NG', 'key' => 'BTTS', 'map' => ['GG' => 'YES', 'NG' => 'NO']],
+                ['label' => '1X2', 'key' => 'MATCH_RESULT', 'map' => ['1' => '1', 'X' => 'X', '2' => '2']],
+                ['label' => 'DC', 'key' => 'DOUBLE_CHANCE', 'map' => ['1X' => '1X', '12' => '12', 'X2' => 'X2']],
+                ['label' => 'DNB', 'key' => 'DRAW_NO_BET', 'map' => ['1' => '1', '2' => '2']],
+                ['label' => 'CS', 'key' => 'CORRECT_SCORE', 'map' => ['_disambiguate' => 'scoreline']],
+                ['label' => 'CS_CLEAN', 'key' => 'CLEAN_SHEET', 'map' => ['_disambiguate' => 'team_yes_no']],
+                ['label' => 'BP', 'key' => 'BOOKING_POINTS', 'map' => ['OVER' => 'OVER', 'UNDER' => 'UNDER']],
+                ['label' => 'YC', 'key' => 'YELLOW_CARDS', 'map' => ['OVER' => 'OVER', 'UNDER' => 'UNDER']],
+                ['label' => 'PIM', 'key' => 'PENALTY_IN_MATCH', 'map' => ['YES' => 'YES', 'NO' => 'NO']],
+                ['label' => 'O/E', 'key' => 'ODD_EVEN_GOALS', 'map' => ['ODD' => 'ODD', 'EVEN' => 'EVEN']],
+            ];
+            foreach ($aliasSeeds as $seed) {
+                $targetMarketId = DB::table('markets')->where('canonical_code', $seed['key'])->value('id');
+                if ($targetMarketId) {
+                    DB::table('bookmaker_market_aliases')->updateOrInsert(
+                        ['bookmaker_id' => $bet9jaId, 'external_label' => $seed['label']],
+                        [
+                            'id' => DB::table('bookmaker_market_aliases')
+                                ->where('bookmaker_id', $bet9jaId)
+                                ->where('external_label', $seed['label'])
+                                ->value('id') ?? (string) Str::uuid(),
+                            'market_id' => $targetMarketId,
+                            'outcome_map' => json_encode($seed['map']),
+                            'is_active' => 1,
+                        ]
+                    );
+                }
+            }
         }
 
         if (Schema::hasTable('site_settings')) {

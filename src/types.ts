@@ -74,7 +74,10 @@ export interface ConversionResult {
       target_event_id: string;
       target_event_name: string;
       confidence_score: number;
-      canonical_market: '1X2' | 'TOTAL_GOALS' | 'BTTS' | 'DOUBLE_CHANCE' | 'HANDICAP' | 'COMBO';
+      canonical_market: import('./utils/marketDictionary.ts').LegacyCanonicalKey | import('./utils/marketDictionary.ts').CanonicalMarket30Key;
+      canonical_market_key?: import('./utils/marketDictionary.ts').CanonicalMarket30Key;
+      canonical_market_name?: string;
+      short_form?: string;
       target_market_id: string;
       target_outcome_id: string;
       specifier: string | null;
@@ -99,7 +102,10 @@ export interface ConversionResult {
       target_event_id: string;
       target_event_name: string;
       confidence_score: number;
-      canonical_market: '1X2' | 'TOTAL_GOALS' | 'BTTS' | 'DOUBLE_CHANCE' | 'HANDICAP' | 'COMBO';
+      canonical_market: import('./utils/marketDictionary.ts').LegacyCanonicalKey | import('./utils/marketDictionary.ts').CanonicalMarket30Key;
+      canonical_market_key?: import('./utils/marketDictionary.ts').CanonicalMarket30Key;
+      canonical_market_name?: string;
+      short_form?: string;
       target_market_id: string;
       target_outcome_id: string;
       specifier: string | null;

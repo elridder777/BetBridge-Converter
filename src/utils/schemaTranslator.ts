@@ -1,5 +1,10 @@
 import type { Bookmaker, BookingSlip, ConversionResult, Selection } from '../types.ts';
 import { calculateTotalOdds, generateDeterministicCode, roundOdds } from './betting.ts';
+import {
+  CANONICAL_MARKETS_30,
+  resolveCanonicalMarket30,
+  type CanonicalMarket30Key,
+} from './marketDictionary.ts';
 
 export type CanonicalMarketType =
   | '1X2'
@@ -7,7 +12,8 @@ export type CanonicalMarketType =
   | 'BTTS'
   | 'DOUBLE_CHANCE'
   | 'HANDICAP'
-  | 'COMBO';
+  | 'COMBO'
+  | CanonicalMarket30Key;
 
 export type SkipReasonCode =
   | 'NOT_FOUND'
@@ -104,6 +110,9 @@ export interface TranslatedConvertedSelection {
   target_event_name: string;
   confidence_score: number;
   canonical_market: CanonicalMarketType;
+  canonical_market_key?: CanonicalMarket30Key;
+  canonical_market_name?: string;
+  short_form?: string;
   target_market_id: string;
   target_outcome_id: string;
   specifier: string | null;
@@ -458,8 +467,8 @@ export function translateMarketToCanonical(
     .trim();
   const combined = `${m} ${o}`;
 
-  // Exclude unsupported non-canonical niche markets cleanly (Corners, Bookings/Cards, Player Props)
-  if (/\b(corner|booking|card|yellow|red card|player|shot|sot|goalscorer|throw|offside|foul)\b/.test(combined)) {
+  // Exclude unsupported non-canonical niche markets cleanly (corners, throw-ins, offsides, fouls, shots)
+  if (/\b(corners?|throws?|throw[\s-]*ins?|offsides?|fouls?|red\s*cards?|player\s*shots?|shots?\s*on\s*target|\bsot\b)\b/.test(combined)) {
     return null;
   }
 
@@ -514,8 +523,12 @@ export function translateMarketToCanonical(
     };
   }
 
-  // 2) BTTS (Both Teams To Score / GG / NG)
-  if (/\b(btts|both teams|gg\s*\/?\s*ng|gg|ng)\b/.test(m) || /^(gg|ng)$/.test(o)) {
+  // 2) BTTS (Both Teams To Score / GG / NG — guard against Goalscorer / 0-0 NG collision)
+  const isGoalscorerNg =
+    /\b(goal\s*scorer|goalscorer|scorer|fgs|ags|ngs|player)\b/.test(m) ||
+    /\b(no\s*goal\s*scorer|no\s*goalscorer|no\s*scorer)\b/.test(o) ||
+    /^\s*0\s*[-:]\s*0\s*$/.test(o);
+  if (!isGoalscorerNg && (/\b(btts|both teams|gg\s*\/?\s*ng|gg|ng)\b/.test(m) || /^(gg|ng)$/.test(o))) {
     let outcome: string | null = null;
     if (/\b(yes|gg|both)\b/.test(o)) outcome = 'YES';
     else if (/\b(no|ng)\b/.test(o)) outcome = 'NO';
@@ -568,8 +581,12 @@ export function translateMarketToCanonical(
     };
   }
 
-  // 5) TOTAL_GOALS (Over/Under + Line)
-  if (/\b(over\s*\/?\s*under|under\s*\/?\s*over|total\s*goals?|totals?|o\s*\/\s*u|u\s*\/\s*o|goals?)\b/.test(m) || /^(over|under|ov|un)\s*\d/.test(o)) {
+  // 5) TOTAL_GOALS (Over/Under + Line — avoid swallowing YC, BP, 1H/2H O/U)
+  const isSpecializedOu = /\b(yc|yellow|cards?|bp|bookings?|fh|ht|1st|first|2nd|second|shg|1h|2h|sh|penalt|pim)\b/.test(m);
+  if (
+    !isSpecializedOu &&
+    (/\b(over\s*\/?\s*under|under\s*\/?\s*over|total\s*goals?|totals?|o\s*\/\s*u|u\s*\/\s*o|goals?)\b/.test(m) || /^(over|under|ov|un)\s*\d/.test(o))
+  ) {
     const isOver = /\b(over|ov)\b|^o\s*\d/.test(o);
     const isUnder = /\b(under|un)\b|^u\s*\d/.test(o);
     if (!isOver && !isUnder) return null;
@@ -604,6 +621,16 @@ export function translateMarketToCanonical(
       canonical_market: '1X2',
       outcome,
       specifier: null,
+    };
+  }
+
+  // Fallback to the full 30-market canonical dictionary (with CS / NG disambiguation)
+  const resolved30 = resolveCanonicalMarket30(rawMarket, rawOutcome, explicitSpecifier, homeTeam, awayTeam);
+  if (resolved30) {
+    return {
+      canonical_market: resolved30.canonicalKey,
+      outcome: resolved30.outcome,
+      specifier: resolved30.specifier,
     };
   }
 
@@ -683,16 +710,17 @@ function resolveCatalogMarketDescriptor(
   awayTeam?: string
 ): { canonical: CanonicalMarketType | null; outcome: string; specifier: string | null } {
   const upperMarket = String(marketLabel).trim().toUpperCase();
-  const knownCanonical: CanonicalMarketType[] = [
+  const knownCanonical = new Set<string>([
     '1X2',
     'TOTAL_GOALS',
     'BTTS',
     'DOUBLE_CHANCE',
     'HANDICAP',
     'COMBO',
-  ];
+    ...CANONICAL_MARKETS_30.map((m) => m.key),
+  ]);
 
-  if (knownCanonical.includes(upperMarket as CanonicalMarketType)) {
+  if (knownCanonical.has(upperMarket)) {
     const cleanOut = String(outcomeLabel).trim().toUpperCase();
     const mappedOut =
       upperMarket === 'BTTS'
@@ -701,7 +729,7 @@ function resolveCatalogMarketDescriptor(
           : cleanOut === 'NG' || cleanOut === 'NO'
           ? 'NO'
           : cleanOut
-        : upperMarket === '1X2'
+        : upperMarket === '1X2' || upperMarket === 'MATCH_RESULT' || upperMarket === 'DRAW_NO_BET' || upperMarket === 'FIRST_HALF_1X2' || upperMarket === 'SECOND_HALF_1X2'
         ? cleanOut === 'HOME' || cleanOut === 'HOME WIN' || cleanOut === '1'
           ? '1'
           : cleanOut === 'DRAW' || cleanOut === 'X'
@@ -713,7 +741,7 @@ function resolveCatalogMarketDescriptor(
         ? cleanOut.replace(/[^A-Z0-9]/g, '')
         : cleanOut;
     const normSpec =
-      upperMarket === 'HANDICAP'
+      upperMarket === 'HANDICAP' || upperMarket === 'ASIAN_HANDICAP' || upperMarket === 'EUROPEAN_HANDICAP'
         ? normalizeNumericLine(specifier, true)
         : normalizeNumericLine(specifier);
     return {
@@ -942,12 +970,21 @@ export function translateSelections(input: TranslationInput): TranslationOutput 
       targetEvent.event_name?.trim() ||
       `${targetEvent.home_team ?? ''} vs ${targetEvent.away_team ?? ''}`.trim();
 
+    const meta30 = resolveCanonicalMarket30(rawMarket, rawOutcome, sel.specifier ?? sel.line ?? null, home, away);
+
     converted.push({
       source_event: display,
       target_event_id: String(targetEvent.event_id),
       target_event_name: targetEventName,
       confidence_score: resolution.best.confidence,
       canonical_market: canonical.canonical_market,
+      ...(meta30
+        ? {
+            canonical_market_key: meta30.canonicalKey,
+            canonical_market_name: meta30.fullName,
+            short_form: meta30.shortBadge,
+          }
+        : {}),
       target_market_id: matchedMarket.market_id,
       target_outcome_id: matchedMarket.outcome_id,
       specifier: matchedMarket.raw_specifier ?? matchedMarket.specifier ?? canonical.specifier ?? null,

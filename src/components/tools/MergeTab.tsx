@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -15,13 +16,15 @@ import { BOOKMAKERS, BOOKMAKER_MAP, resolveBookingSlip } from '../../data/mockDa
 import type { MergeResult, Selection } from '../../types';
 import { getTargetBookmakers, mergeBookingCodes } from '../../utils/betting';
 import { buildShareUrl } from '../../utils/relayApi';
+import { MarketBadge } from '../MarketBadge';
 
 interface MergeTabProps {
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
+  onOpenMarketLegend?: () => void;
 }
 
-export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
+export function MergeTab({ onSendToOptimiser, onNotify, onOpenMarketLegend }: MergeTabProps) {
   const convertible = getTargetBookmakers(BOOKMAKERS);
   const [bookmakerId, setBookmakerId] = useState('sportybet');
   const [codes, setCodes] = useState<string[]>(['58CFLYL', 'MS720K']);
@@ -326,10 +329,20 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
               </p>
               <div className="divide-y divide-amber-500/15">
                 {result.removedDuplicates.map((dup, idx) => (
-                  <div key={`${dup.id}-${idx}`} className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-[12px]">
-                    <span className="text-[#EFF4F6]">
-                      {dup.homeTeam} vs {dup.awayTeam} — {dup.pick}
-                    </span>
+                  <div key={`${dup.id}-${idx}`} className="py-1.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[#EFF4F6] block truncate">
+                        {dup.homeTeam} vs {dup.awayTeam} — {dup.pick}
+                      </span>
+                      <MarketBadge
+                        market={dup.market}
+                        pick={dup.pick}
+                        homeTeam={dup.homeTeam}
+                        awayTeam={dup.awayTeam}
+                        compact
+                        onClickLegend={onOpenMarketLegend}
+                      />
+                    </div>
                     <span className="text-amber-200/80 shrink-0">{dup.reason}</span>
                   </div>
                 ))}
@@ -338,19 +351,39 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
           )}
 
           <div>
-            <h3 className="text-[13px] font-semibold text-[#EFF4F6] mb-2">
-              Unique Combined Selections ({result.uniqueSelections.length})
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-[13px] font-semibold text-[#EFF4F6]">
+                Unique Combined Selections ({result.uniqueSelections.length})
+              </h3>
+              {onOpenMarketLegend && (
+                <button
+                  type="button"
+                  onClick={onOpenMarketLegend}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22D3EE] hover:text-[#06B6D4] transition-colors"
+                >
+                  <BookOpen className="h-3 w-3" aria-hidden="true" />
+                  <span>Market Legend</span>
+                </button>
+              )}
+            </div>
             <div className="divide-y divide-[#1B262B] rounded-xl border border-[#1B262B] bg-[#0C1114]">
               {result.uniqueSelections.map((sel) => (
                 <div key={sel.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-0.5">
                     <p className="text-[13px] font-medium text-[#EFF4F6] truncate">
                       {sel.homeTeam} vs {sel.awayTeam}
                     </p>
                     <p className="text-[11px] text-[#667982]">
-                      {sel.league} · {sel.market}: {sel.pick}
+                      {sel.league} · <span className="text-[#EFF4F6]">{sel.pick}</span>
                     </p>
+                    <MarketBadge
+                      market={sel.market}
+                      pick={sel.pick}
+                      homeTeam={sel.homeTeam}
+                      awayTeam={sel.awayTeam}
+                      compact
+                      onClickLegend={onOpenMarketLegend}
+                    />
                   </div>
                   <span className="font-mono text-[13px] font-semibold text-[#06B6D4] tabular-nums shrink-0">
                     {sel.odds.toFixed(2)}

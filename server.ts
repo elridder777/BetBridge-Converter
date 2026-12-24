@@ -46,6 +46,12 @@ import {
   type RawSourceSelection,
   type TargetCatalogEvent,
 } from './src/utils/schemaTranslator.ts';
+import {
+  CANONICAL_MARKETS_30,
+  DISAMBIGUATION_RULES,
+  searchCanonicalMarkets,
+  type MarketCategory,
+} from './src/utils/marketDictionary.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -543,6 +549,22 @@ function getNextOddsSnapshot(home: string, away: string, competition: string, us
 // 1. GET /api/v1/bookmakers (public)
 app.get('/api/v1/bookmakers', (_req, res) => {
   res.json(buildBookmakersDirectory());
+});
+
+// 1b. GET /api/v1/markets (public — top 30 standardized football markets + CS/NG disambiguation)
+app.get('/api/v1/markets', (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const cat = typeof req.query.category === 'string' && req.query.category.trim() !== ''
+    ? (req.query.category.trim() as 'All' | MarketCategory)
+    : 'All';
+  const markets = searchCanonicalMarkets(q, cat);
+  res.json({
+    message: 'success',
+    total: CANONICAL_MARKETS_30.length,
+    count: markets.length,
+    disambiguation_rules: DISAMBIGUATION_RULES,
+    data: markets,
+  });
 });
 
 // 2. GET /api/v1/usage

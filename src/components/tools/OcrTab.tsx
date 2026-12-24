@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   Copy,
   ExternalLink,
@@ -19,17 +20,20 @@ import {
 import type { Selection } from '../../types';
 import { calculateTotalOdds, getTargetBookmakers } from '../../utils/betting';
 import { buildShareUrl } from '../../utils/relayApi';
+import { MarketBadge } from '../MarketBadge';
 
 interface OcrTabProps {
   onSendToConverter: (code: string, sourceBookmakerId: string) => void;
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
+  onOpenMarketLegend?: () => void;
 }
 
 export function OcrTab({
   onSendToConverter,
   onSendToOptimiser,
   onNotify,
+  onOpenMarketLegend,
 }: OcrTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const convertible = getTargetBookmakers(BOOKMAKERS);
@@ -361,22 +365,47 @@ export function OcrTab({
             </div>
           </div>
 
-          <div className="divide-y divide-[#1B262B] rounded-xl border border-[#1B262B] bg-[#0C1114]">
-            {extracted.selections.map((sel) => (
-              <div key={sel.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[13px] font-medium text-[#EFF4F6]">
-                    {sel.homeTeam} vs {sel.awayTeam}
-                  </p>
-                  <p className="text-[11px] text-[#667982]">
-                    {sel.league} · {sel.pick} · {sel.kickoff}
-                  </p>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-[#EFF4F6]">
+                Extracted Selections ({extracted.selections.length})
+              </h3>
+              {onOpenMarketLegend && (
+                <button
+                  type="button"
+                  onClick={onOpenMarketLegend}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22D3EE] hover:text-[#06B6D4] transition-colors"
+                >
+                  <BookOpen className="h-3 w-3" aria-hidden="true" />
+                  <span>Market Legend</span>
+                </button>
+              )}
+            </div>
+            <div className="divide-y divide-[#1B262B] rounded-xl border border-[#1B262B] bg-[#0C1114]">
+              {extracted.selections.map((sel) => (
+                <div key={sel.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[13px] font-medium text-[#EFF4F6]">
+                      {sel.homeTeam} vs {sel.awayTeam}
+                    </p>
+                    <p className="text-[11px] text-[#667982]">
+                      {sel.league} · <span className="text-[#EFF4F6]">{sel.pick}</span> · {sel.kickoff}
+                    </p>
+                    <MarketBadge
+                      market={sel.market}
+                      pick={sel.pick}
+                      homeTeam={sel.homeTeam}
+                      awayTeam={sel.awayTeam}
+                      compact
+                      onClickLegend={onOpenMarketLegend}
+                    />
+                  </div>
+                  <span className="font-mono text-[14px] font-semibold text-[#06B6D4] tabular-nums shrink-0">
+                    {sel.odds.toFixed(2)}
+                  </span>
                 </div>
-                <span className="font-mono text-[14px] font-semibold text-[#06B6D4] tabular-nums">
-                  {sel.odds.toFixed(2)}
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}

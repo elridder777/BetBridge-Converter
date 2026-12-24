@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\RelayApiService;
+use App\Support\CanonicalMarkets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -22,6 +23,21 @@ class RelayApiController extends Controller
         return response()->json([
             'message' => 'success',
             'data' => $this->relay->bookmakersDirectory(),
+        ]);
+    }
+
+    public function markets(Request $request): JsonResponse
+    {
+        $q = (string) $request->query('q', '');
+        $category = (string) $request->query('category', 'All');
+        $results = CanonicalMarkets::search($q, $category);
+
+        return response()->json([
+            'message' => 'success',
+            'total' => count(CanonicalMarkets::DEFINITIONS),
+            'count' => count($results),
+            'disambiguation_rules' => CanonicalMarkets::disambiguationRules(),
+            'data' => $results,
         ]);
     }
 

@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowUpRight,
   Bell,
+  BookOpen,
   Bot,
   Coffee,
   CreditCard,
@@ -33,6 +35,7 @@ import { AdPlacementSlot } from './AdPlacementSlot';
 import { BookmakerMark } from './BookmakerBadge';
 import { BuyMeACoffeeButton } from './BuyMeACoffeeButton';
 import { LiveConversionsFeed } from './LiveConversionsFeed';
+import { MarketLegendModal } from './MarketLegendModal';
 import { ConvertTab } from './tools/ConvertTab';
 import { MergeTab } from './tools/MergeTab';
 import { InspectCompareTab } from './tools/InspectCompareTab';
@@ -96,6 +99,8 @@ export function ConverterWorkspace({
   affiliateMap,
   onAffiliateClick,
 }: ConverterWorkspaceProps) {
+  const [marketLegendOpen, setMarketLegendOpen] = useState(false);
+
   const handleBookmakerBadgeClick = (id: string) => {
     const clicked = BOOKMAKERS.find((b) => b.id === id);
     if (!clicked) return;
@@ -295,36 +300,48 @@ export function ConverterWorkspace({
           {/* Core Interactive Tabbed Tool Card */}
           <div className="rounded-xl border border-[#1B262B] bg-[#101619] overflow-hidden">
             {/* Tabs Header */}
-            <div
-              role="tablist"
-              aria-label="Booking code tools"
-              className="grid grid-cols-2 sm:flex border-b border-[#1B262B] bg-[#0C1114] p-2 sm:px-2 sm:pt-2 sm:pb-0 gap-1.5 sm:gap-1"
-            >
-              {TOOL_TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={active}
-                    onClick={() => onChangeTab(tab.id)}
-                    className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-medium rounded-lg sm:rounded-b-none sm:rounded-t-lg border sm:border-x-0 sm:border-t-0 sm:border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
-                      active
-                        ? 'border-[#06B6D4] bg-[#101619] text-[#EFF4F6]'
-                        : 'border-[#1B262B] sm:border-transparent text-[#94A6AE] hover:text-[#EFF4F6]'
-                    }`}
-                  >
-                    <span className={active ? 'text-[#06B6D4]' : 'text-[#667982]'}>{tab.icon}</span>
-                    <span className="truncate">{tab.label}</span>
-                    {tab.badge && (
-                      <span className="hidden sm:inline text-[10px] font-semibold text-[#06B6D4] font-mono">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <div className="flex flex-col xl:flex-row xl:items-stretch xl:justify-between border-b border-[#1B262B] bg-[#0C1114] p-2 xl:px-2 xl:pt-2 xl:pb-0 gap-1.5 xl:gap-1">
+              <div
+                role="tablist"
+                aria-label="Booking code tools"
+                className="grid grid-cols-2 xl:flex gap-1.5 xl:gap-0.5 min-[1360px]:gap-1 min-w-0"
+              >
+                {TOOL_TABS.map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={active}
+                      onClick={() => onChangeTab(tab.id)}
+                      className={`inline-flex items-center justify-center xl:justify-start gap-1.5 min-[1360px]:gap-2 px-2.5 min-[1360px]:px-3.5 py-2 xl:py-2.5 text-[12px] min-[1360px]:text-[13px] font-medium rounded-lg xl:rounded-b-none xl:rounded-t-lg border xl:border-x-0 xl:border-t-0 xl:border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                        active
+                          ? 'border-[#06B6D4] bg-[#101619] text-[#EFF4F6]'
+                          : 'border-[#1B262B] xl:border-transparent text-[#94A6AE] hover:text-[#EFF4F6]'
+                      }`}
+                    >
+                      <span className={active ? 'text-[#06B6D4]' : 'text-[#667982]'}>{tab.icon}</span>
+                      <span className="truncate">{tab.label}</span>
+                      {tab.badge && (
+                        <span className="hidden min-[1360px]:inline text-[10px] font-semibold text-[#06B6D4] font-mono">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMarketLegendOpen(true)}
+                className="xl:self-center xl:mb-1.5 xl:mr-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#06B6D4]/25 bg-[#06B6D4]/[0.07] hover:bg-[#06B6D4]/15 hover:border-[#06B6D4]/50 text-[11px] font-semibold text-[#22D3EE] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+                title="Search and view all 30 standardized football markets & abbreviations"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>30 Markets</span>
+              </button>
             </div>
 
             {/* Active Tab Content */}
@@ -342,6 +359,7 @@ export function ConverterWorkspace({
                   onNotify={onNotify}
                   autoTriggerKey={autoTriggerKey}
                   liveOddsBadgeEnabled={siteConfig.liveOddsBadgeEnabled}
+                  onOpenMarketLegend={() => setMarketLegendOpen(true)}
                 />
               )}
 
@@ -349,6 +367,7 @@ export function ConverterWorkspace({
                 <MergeTab
                   onSendToOptimiser={onSendToOptimiser}
                   onNotify={onNotify}
+                  onOpenMarketLegend={() => setMarketLegendOpen(true)}
                 />
               )}
 
@@ -358,6 +377,7 @@ export function ConverterWorkspace({
                   initialCode={inspectSeed?.code}
                   initialBookmakerId={inspectSeed?.bookmakerId}
                   onSendToOptimiser={onSendToOptimiser}
+                  onOpenMarketLegend={() => setMarketLegendOpen(true)}
                 />
               )}
 
@@ -374,6 +394,7 @@ export function ConverterWorkspace({
                   }}
                   onSendToOptimiser={onSendToOptimiser}
                   onNotify={onNotify}
+                  onOpenMarketLegend={() => setMarketLegendOpen(true)}
                 />
               )}
             </div>
@@ -447,6 +468,11 @@ export function ConverterWorkspace({
         entries={liveFeed}
         onLoadCode={onLoadFromFeed}
         feedAdPlacement={adPlacements['feed-native']}
+      />
+
+      <MarketLegendModal
+        open={marketLegendOpen}
+        onClose={() => setMarketLegendOpen(false)}
       />
     </div>
   );

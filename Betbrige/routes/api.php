@@ -25,6 +25,7 @@ Route::prefix('v1')->group(function () {
 
     // BetRelay-compatible Real-Time v1 API Suite (REST + SSE odds stream)
     Route::get('/bookmakers', [RelayApiController::class, 'bookmakers']);
+    Route::get('/markets', [RelayApiController::class, 'markets']);
     Route::get('/usage', [RelayApiController::class, 'usage']);
     Route::post('/convert', [RelayApiController::class, 'convert']);
     Route::post('/merge', [RelayApiController::class, 'merge']);

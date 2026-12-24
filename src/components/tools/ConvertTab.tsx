@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
 import { convertSlipWithTranslator } from '../../utils/schemaTranslator';
 import { BookmakerMark } from '../BookmakerBadge';
 import { LiveStatusBadge } from '../LiveStatusBadge';
+import { MarketBadge } from '../MarketBadge';
 import { SchemaTranslatorPanel } from './SchemaTranslatorPanel';
 
 interface ConvertTabProps {
@@ -36,6 +38,7 @@ interface ConvertTabProps {
   onNotify: (title: string, message: string, tone?: 'emerald' | 'amber' | 'sky' | 'rose') => void;
   autoTriggerKey?: number;
   liveOddsBadgeEnabled?: boolean;
+  onOpenMarketLegend?: () => void;
 }
 
 const SAMPLE_CODES = [
@@ -56,6 +59,7 @@ export function ConvertTab({
   onNotify,
   autoTriggerKey,
   liveOddsBadgeEnabled = true,
+  onOpenMarketLegend,
 }: ConvertTabProps) {
   const [isConverting, setIsConverting] = useState(false);
   const [progressStep, setProgressStep] = useState(0);
@@ -635,6 +639,16 @@ export function ConvertTab({
                 )}
               </div>
               <div className="flex items-center gap-2.5 text-[11px] text-[#667982] font-mono">
+                {onOpenMarketLegend && (
+                  <button
+                    type="button"
+                    onClick={onOpenMarketLegend}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1B262B] bg-[#0C1114] text-[#22D3EE] hover:border-[#06B6D4]/50 font-sans font-medium transition-colors"
+                  >
+                    <BookOpen className="h-3 w-3" aria-hidden="true" />
+                    <span>Legend</span>
+                  </button>
+                )}
                 {lastTickAt && (
                   <span className="tabular-nums">
                     {!livePaused && streamStatus === 'live' ? 'SSE' : 'Tick'} {lastTickAt}
@@ -684,10 +698,19 @@ export function ConvertTab({
                       </td>
                       <td className="py-2.5 px-3.5">
                         <p className="text-[#EFF4F6]">{selection.pick}</p>
-                        <p className="text-[11px] text-[#667982]">{selection.market}</p>
+                        <div className="mt-0.5">
+                          <MarketBadge
+                            market={selection.market}
+                            pick={selection.pick}
+                            specifier={entityMatch?.specifier}
+                            homeTeam={selection.homeTeam}
+                            awayTeam={selection.awayTeam}
+                            onClickLegend={onOpenMarketLegend}
+                          />
+                        </div>
                         {entityMatch && (
-                          <p className="text-[10px] font-mono text-[#94A6AE] mt-0.5">
-                            {entityMatch.canonical_market} · m:{entityMatch.target_market_id} o:{entityMatch.target_outcome_id}
+                          <p className="text-[10px] font-mono text-[#667982] mt-0.5">
+                            {entityMatch.canonical_market_key ?? entityMatch.canonical_market} · m:{entityMatch.target_market_id} o:{entityMatch.target_outcome_id}
                             {entityMatch.specifier ? ` (${entityMatch.specifier})` : ''}
                           </p>
                         )}
@@ -747,13 +770,21 @@ export function ConvertTab({
               <div className="divide-y divide-amber-500/15">
                 {result.skippedSelections.map(({ selection, reason, reasonCode }) => (
                   <div key={selection.id} className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <div>
+                    <div className="space-y-0.5">
                       <p className="text-[13px] font-medium text-[#EFF4F6]">
-                        {selection.homeTeam} vs {selection.awayTeam} — {selection.market}: {selection.pick}
+                        {selection.homeTeam} vs {selection.awayTeam} — {selection.pick}
                       </p>
-                      <p className="text-[12px] text-amber-200/80">
+                      <MarketBadge
+                        market={selection.market}
+                        pick={selection.pick}
+                        homeTeam={selection.homeTeam}
+                        awayTeam={selection.awayTeam}
+                        compact
+                        onClickLegend={onOpenMarketLegend}
+                      />
+                      <p className="text-[11px] text-amber-200/80">
                         {reasonCode && (
-                          <span className="font-mono text-[11px] font-semibold text-amber-300 mr-1.5">
+                          <span className="font-mono text-[10px] font-semibold text-amber-300 mr-1.5">
                             [{reasonCode}]
                           </span>
                         )}

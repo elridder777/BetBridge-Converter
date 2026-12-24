@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   GitCompareArrows,
   Loader2,
   Search,
@@ -15,11 +16,13 @@ import {
   compareSlips,
   getAverageConfidence,
 } from '../../utils/betting';
+import { MarketBadge } from '../MarketBadge';
 
 interface InspectCompareTabProps {
   initialCode?: string;
   initialBookmakerId?: string;
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
+  onOpenMarketLegend?: () => void;
 }
 
 const RISK_STYLE: Record<string, string> = {
@@ -33,6 +36,7 @@ export function InspectCompareTab({
   initialCode,
   initialBookmakerId,
   onSendToOptimiser,
+  onOpenMarketLegend,
 }: InspectCompareTabProps) {
   const [mode, setMode] = useState<'inspect' | 'compare'>('inspect');
 
@@ -55,6 +59,7 @@ export function InspectCompareTab({
   const [compareError, setCompareError] = useState<string | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
+  const [overlapMarkets, setOverlapMarkets] = useState<Record<string, { market: string; pick: string }>>({});
 
   const handleInspect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,6 +172,11 @@ export function InspectCompareTab({
         const d = json.data;
         const slipAFallback = resolveBookingSlip(cleanA, bookieA);
         const slipBFallback = resolveBookingSlip(cleanB, bookieB);
+        const nextOverlapMarkets: Record<string, { market: string; pick: string }> = {};
+        for (const c of d.common) {
+          nextOverlapMarkets[c.matchId] = { market: c.a.market, pick: c.a.pick };
+        }
+        setOverlapMarkets(nextOverlapMarkets);
         setComparison({
           slipA: { ...slipAFallback, code: d.a.code, bookmakerId: d.a.bookmaker, totalOdds: d.a.totalOdds },
           slipB: { ...slipBFallback, code: d.b.code, bookmakerId: d.b.bookmaker, totalOdds: d.b.totalOdds },
@@ -197,6 +207,7 @@ export function InspectCompareTab({
     }
     const slipA = resolveBookingSlip(cleanA, bookieA);
     const slipB = resolveBookingSlip(cleanB, bookieB);
+    setOverlapMarkets({});
     setComparison(compareSlips(slipA, slipB));
     setIsComparing(false);
   };
@@ -204,29 +215,42 @@ export function InspectCompareTab({
   return (
     <div className="space-y-5">
       {/* Mode Switcher */}
-      <div className="inline-flex rounded-lg border border-[#1B262B] bg-[#080B0D] p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => setMode('inspect')}
-          className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-            mode === 'inspect'
-              ? 'bg-[#101619] text-[#EFF4F6] border border-[#26373E]'
-              : 'text-[#94A6AE] hover:text-[#EFF4F6] border border-transparent'
-          }`}
-        >
-          Inspect Single Code
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('compare')}
-          className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-            mode === 'compare'
-              ? 'bg-[#101619] text-[#EFF4F6] border border-[#26373E]'
-              : 'text-[#94A6AE] hover:text-[#EFF4F6] border border-transparent'
-          }`}
-        >
-          Compare Two Codes
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg border border-[#1B262B] bg-[#080B0D] p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => setMode('inspect')}
+            className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              mode === 'inspect'
+                ? 'bg-[#101619] text-[#EFF4F6] border border-[#26373E]'
+                : 'text-[#94A6AE] hover:text-[#EFF4F6] border border-transparent'
+            }`}
+          >
+            Inspect Single Code
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('compare')}
+            className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              mode === 'compare'
+                ? 'bg-[#101619] text-[#EFF4F6] border border-[#26373E]'
+                : 'text-[#94A6AE] hover:text-[#EFF4F6] border border-transparent'
+            }`}
+          >
+            Compare Two Codes
+          </button>
+        </div>
+
+        {onOpenMarketLegend && (
+          <button
+            type="button"
+            onClick={onOpenMarketLegend}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22D3EE] hover:text-[#06B6D4] transition-colors"
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Market Legend</span>
+          </button>
+        )}
       </div>
 
       {mode === 'inspect' ? (
@@ -355,7 +379,15 @@ export function InspectCompareTab({
                     </td>
                     <td className="py-2.5 px-3.5">
                       <p className="text-[#EFF4F6]">{sel.pick}</p>
-                      <p className="text-[11px] text-[#667982]">{sel.market}</p>
+                      <div className="mt-0.5">
+                        <MarketBadge
+                          market={sel.market}
+                          pick={sel.pick}
+                          homeTeam={sel.homeTeam}
+                          awayTeam={sel.awayTeam}
+                          onClickLegend={onOpenMarketLegend}
+                        />
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-[#94A6AE] tabular-nums">
                       {sel.confidence}%
@@ -487,11 +519,28 @@ export function InspectCompareTab({
               <div className="divide-y divide-[#1B262B] rounded-xl border border-[#1B262B] bg-[#101619]">
                 {comparison.overlapping.map((ov) => (
                   <div key={ov.matchId} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
+                    <div className="space-y-0.5">
                       <p className="text-[13px] font-medium text-[#EFF4F6]">
                         {ov.homeTeam} vs {ov.awayTeam}
                       </p>
                       <p className="text-[11px] text-[#667982]">{ov.league}</p>
+                      {(() => {
+                        const colonIdx = ov.pickA.indexOf(': ');
+                        const apiMeta = overlapMarkets[ov.matchId];
+                        const selA = comparison.slipA.selections.find((s) => s.matchId === ov.matchId);
+                        const mkt = colonIdx > 0 ? ov.pickA.slice(0, colonIdx) : (apiMeta?.market || selA?.market || ov.pickA);
+                        const pk = colonIdx > 0 ? ov.pickA.slice(colonIdx + 2) : (apiMeta?.pick || selA?.pick || ov.pickA);
+                        return (
+                          <MarketBadge
+                            market={mkt}
+                            pick={pk}
+                            homeTeam={ov.homeTeam}
+                            awayTeam={ov.awayTeam}
+                            compact
+                            onClickLegend={onOpenMarketLegend}
+                          />
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[12px] font-mono">
                       <span className="text-[#94A6AE]">{ov.pickA} ({ov.oddsA.toFixed(2)})</span>
@@ -522,13 +571,23 @@ export function InspectCompareTab({
               <p className="text-[12px] font-semibold text-[#EFF4F6] mb-2">
                 Only in {comparison.slipA.code} ({comparison.onlyInA.length})
               </p>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {comparison.onlyInA.map((s) => (
-                  <div key={s.id} className="flex justify-between gap-2 text-[12px]">
-                    <span className="text-[#94A6AE] truncate">
-                      {s.homeTeam} v {s.awayTeam} · {s.pick}
-                    </span>
-                    <span className="font-mono text-[#EFF4F6] tabular-nums">{s.odds.toFixed(2)}</span>
+                  <div key={s.id} className="flex justify-between items-start gap-2 text-[12px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[#EFF4F6] block truncate">
+                        {s.homeTeam} v {s.awayTeam} · {s.pick}
+                      </span>
+                      <MarketBadge
+                        market={s.market}
+                        pick={s.pick}
+                        homeTeam={s.homeTeam}
+                        awayTeam={s.awayTeam}
+                        compact
+                        onClickLegend={onOpenMarketLegend}
+                      />
+                    </div>
+                    <span className="font-mono text-[#EFF4F6] tabular-nums shrink-0">{s.odds.toFixed(2)}</span>
                   </div>
                 ))}
                 {comparison.onlyInA.length === 0 && (
@@ -541,13 +600,23 @@ export function InspectCompareTab({
               <p className="text-[12px] font-semibold text-[#EFF4F6] mb-2">
                 Only in {comparison.slipB.code} ({comparison.onlyInB.length})
               </p>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {comparison.onlyInB.map((s) => (
-                  <div key={s.id} className="flex justify-between gap-2 text-[12px]">
-                    <span className="text-[#94A6AE] truncate">
-                      {s.homeTeam} v {s.awayTeam} · {s.pick}
-                    </span>
-                    <span className="font-mono text-[#06B6D4] tabular-nums">{s.odds.toFixed(2)}</span>
+                  <div key={s.id} className="flex justify-between items-start gap-2 text-[12px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[#EFF4F6] block truncate">
+                        {s.homeTeam} v {s.awayTeam} · {s.pick}
+                      </span>
+                      <MarketBadge
+                        market={s.market}
+                        pick={s.pick}
+                        homeTeam={s.homeTeam}
+                        awayTeam={s.awayTeam}
+                        compact
+                        onClickLegend={onOpenMarketLegend}
+                      />
+                    </div>
+                    <span className="font-mono text-[#06B6D4] tabular-nums shrink-0">{s.odds.toFixed(2)}</span>
                   </div>
                 ))}
                 {comparison.onlyInB.length === 0 && (
