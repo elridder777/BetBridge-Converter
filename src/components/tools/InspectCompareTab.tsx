@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   GitCompareArrows,
+  Loader2,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -52,27 +53,152 @@ export function InspectCompareTab({
     compareSlips(resolveBookingSlip('58CFLYL', 'bet9ja'), resolveBookingSlip('BT9X4', 'sportybet'))
   );
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [isInspecting, setIsInspecting] = useState(false);
+  const [isComparing, setIsComparing] = useState(false);
 
-  const handleInspect = (e: React.FormEvent) => {
+  const handleInspect = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) {
+    const cleanCode = code.trim().toUpperCase();
+    if (!cleanCode) {
       setInspectError('Enter a booking code to inspect.');
       return;
     }
     setInspectError(null);
-    setInspected(resolveBookingSlip(code.trim().toUpperCase(), bookmakerId));
+    setIsInspecting(true);
+    try {
+      const response = await fetch('/api/v1/code/load', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookmaker: bookmakerId, code: cleanCode, country: 'ng' }),
+      });
+      if (response.ok) {
+        const json = (await response.json()) as {
+          data: {
+            bookmaker: string;
+            code: string;
+            totalOdds: number;
+            selections: Array<{
+              id: string;
+              matchId: string;
+              home: string;
+              away: string;
+              competition: string;
+              market: string;
+              pick: string;
+              odds: string;
+              confidence: number;
+              start_time: string;
+            }>;
+          };
+        };
+        const d = json.data;
+        setInspected({
+          code: d.code,
+          bookmakerId: d.bookmaker,
+          totalOdds: d.totalOdds,
+          createdAt: new Date().toISOString(),
+          selections: d.selections.map((s) => ({
+            id: s.id,
+            matchId: s.matchId,
+            homeTeam: s.home,
+            awayTeam: s.away,
+            league: s.competition,
+            kickoff: s.start_time,
+            market: s.market,
+            pick: s.pick,
+            odds: Number(s.odds),
+            confidence: s.confidence,
+            status: 'matched',
+          })),
+        });
+        setIsInspecting(false);
+        return;
+      }
+      if (response.status === 422) {
+        const err = (await response.json().catch(() => null)) as { error?: string } | null;
+        setInspectError(err?.error ?? 'Unable to inspect booking code.');
+        setIsInspecting(false);
+        return;
+      }
+    } catch {
+      // Offline / static fallback
+    }
+    setInspected(resolveBookingSlip(cleanCode, bookmakerId));
+    setIsInspecting(false);
   };
 
-  const handleCompare = (e: React.FormEvent) => {
+  const handleCompare = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!codeA.trim() || !codeB.trim()) {
+    const cleanA = codeA.trim().toUpperCase();
+    const cleanB = codeB.trim().toUpperCase();
+    if (!cleanA || !cleanB) {
       setCompareError('Enter both booking codes to compare side-by-side.');
       return;
     }
     setCompareError(null);
-    const slipA = resolveBookingSlip(codeA.trim().toUpperCase(), bookieA);
-    const slipB = resolveBookingSlip(codeB.trim().toUpperCase(), bookieB);
+    setIsComparing(true);
+    try {
+      const response = await fetch('/api/v1/code/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          a: { bookmaker: bookieA, code: cleanA, country: 'ng' },
+          b: { bookmaker: bookieB, code: cleanB, country: 'ng' },
+        }),
+      });
+      if (response.ok) {
+        const json = (await response.json()) as {
+          data: {
+            a: { bookmaker: string; code: string; count: number; totalOdds: number; riskLevel: ComparisonResult['riskA'] };
+            b: { bookmaker: string; code: string; count: number; totalOdds: number; riskLevel: ComparisonResult['riskB'] };
+            common: Array<{
+              matchId: string;
+              home: string;
+              away: string;
+              competition: string;
+              a: { market: string; pick: string; odds: string };
+              b: { market: string; pick: string; odds: string };
+              same_pick: boolean;
+            }>;
+            only_a: Selection[];
+            only_b: Selection[];
+          };
+        };
+        const d = json.data;
+        const slipAFallback = resolveBookingSlip(cleanA, bookieA);
+        const slipBFallback = resolveBookingSlip(cleanB, bookieB);
+        setComparison({
+          slipA: { ...slipAFallback, code: d.a.code, bookmakerId: d.a.bookmaker, totalOdds: d.a.totalOdds },
+          slipB: { ...slipBFallback, code: d.b.code, bookmakerId: d.b.bookmaker, totalOdds: d.b.totalOdds },
+          impliedProbA: calculateImpliedProbability(d.a.totalOdds),
+          impliedProbB: calculateImpliedProbability(d.b.totalOdds),
+          riskA: d.a.riskLevel,
+          riskB: d.b.riskLevel,
+          oddsDiff: Number((d.b.totalOdds - d.a.totalOdds).toFixed(2)),
+          overlapping: d.common.map((c) => ({
+            matchId: c.matchId,
+            homeTeam: c.home,
+            awayTeam: c.away,
+            league: c.competition,
+            pickA: c.a.pick,
+            pickB: c.b.pick,
+            oddsA: Number(c.a.odds),
+            oddsB: Number(c.b.odds),
+            samePick: c.same_pick,
+          })),
+          onlyInA: d.only_a,
+          onlyInB: d.only_b,
+        });
+        setIsComparing(false);
+        return;
+      }
+    } catch {
+      // Offline / static fallback
+    }
+    const slipA = resolveBookingSlip(cleanA, bookieA);
+    const slipB = resolveBookingSlip(cleanB, bookieB);
     setComparison(compareSlips(slipA, slipB));
+    setIsComparing(false);
   };
 
   return (
@@ -141,10 +267,11 @@ export function InspectCompareTab({
             </div>
             <button
               type="submit"
-              className="h-11 px-5 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              disabled={isInspecting}
+              className="h-11 px-5 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] disabled:opacity-70 text-[#03161A] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
-              <Search className="h-4 w-4" />
-              <span>Inspect</span>
+              {isInspecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              <span>{isInspecting ? 'Loading…' : 'Inspect'}</span>
             </button>
           </form>
 
@@ -309,10 +436,11 @@ export function InspectCompareTab({
 
             <button
               type="submit"
-              className="w-full h-11 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-colors"
+              disabled={isComparing}
+              className="w-full h-11 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] disabled:opacity-70 text-[#03161A] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <GitCompareArrows className="h-4 w-4" />
-              <span>Compare Slips Side-by-Side</span>
+              {isComparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitCompareArrows className="h-4 w-4" />}
+              <span>{isComparing ? 'Comparing…' : 'Compare Slips Side-by-Side'}</span>
             </button>
           </form>
 
@@ -368,7 +496,17 @@ export function InspectCompareTab({
                     <div className="flex flex-wrap items-center gap-2 text-[12px] font-mono">
                       <span className="text-[#94A6AE]">{ov.pickA} ({ov.oddsA.toFixed(2)})</span>
                       <ArrowRight className="h-3 w-3 text-[#667982]" />
-                      <span className={ov.samePick ? 'text-[#22D3EE]' : 'text-amber-400'}>
+                      <span
+                        className={
+                          ov.oddsB > ov.oddsA
+                            ? 'text-[#4ADE80]'
+                            : ov.oddsB < ov.oddsA
+                            ? 'text-[#F87171]'
+                            : ov.samePick
+                            ? 'text-[#22D3EE]'
+                            : 'text-amber-400'
+                        }
+                      >
                         {ov.pickB} ({ov.oddsB.toFixed(2)})
                       </span>
                     </div>

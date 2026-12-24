@@ -5,11 +5,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { BOOKMAKER_MAP, BOOKMAKERS, resolveBookingSlip } from './src/data/mockData.ts';
+import { BOOKMAKER_MAP, BOOKMAKERS, OCR_SAMPLE_SELECTIONS, resolveBookingSlip } from './src/data/mockData.ts';
 import { buildTargetCatalog } from './src/data/targetCatalog.ts';
 import { canConvertRoute } from './src/utils/betting.ts';
 import {
+  buildBookmakersDirectory,
+  buildCompareCodesPayload,
+  buildLiveOddsSnapshot,
+  buildLoadCodePayload,
+  buildOcrRelayPayload,
+  buildRelayConvertPayload,
+  buildRelayMergePayload,
+  type UsageSnapshot,
+} from './src/utils/relayApi.ts';
+import {
   convertSlipWithTranslator,
+  normalizeTeamName,
   translateSelections,
   type RawSourceSelection,
   type TargetCatalogEvent,
@@ -360,6 +371,299 @@ app.post('/api/convert', (req, res) => {
   const result = convertSlipWithTranslator(slip, sourceBookmaker, targetBookmaker, catalog, durationMs);
 
   res.json(result);
+});
+
+// ---------------------------------------------------------------------------
+// BetRelay-compatible Real-Time v1 API Suite (/api/v1/*)
+// ---------------------------------------------------------------------------
+type ApiQuotaBucket = {
+  minuteCount: number;
+  minuteResetAt: number;
+  dailyCount: number;
+  dailyResetAt: number;
+  monthlyCount: number;
+  monthlyResetAt: number;
+};
+
+const apiQuotaBuckets = new Map<string, ApiQuotaBucket>();
+const liveOddsSnapshots = new Map<string, { map: Map<string, number>; tick: number }>();
+const MAX_SNAPSHOT_CACHE = 200;
+
+function resolveApiUsage(
+  req: Request,
+  res: Response,
+  consume = true
+): { ok: true; usage: UsageSnapshot } | { ok: false } {
+  const rawHeader = req.headers['x-api-key'];
+  let apiKey = typeof rawHeader === 'string' ? rawHeader.trim() : '';
+  if (!apiKey) {
+    const bearer = extractBearer(req);
+    if (bearer && /^(sms|br)_(live|test)_/i.test(bearer)) {
+      apiKey = bearer;
+    }
+  }
+
+  let mode: 'test' | 'live' = 'test';
+  let plan = 'demo';
+  let dailyLimit = 500;
+  let monthlyLimit = 10000;
+  let perMinuteLimit = 60;
+  let bucketKey = `demo:${req.ip || 'unknown'}`;
+
+  if (apiKey) {
+    if (/^(sms|br)_live_[a-zA-Z0-9_-]{6,}$/.test(apiKey)) {
+      mode = 'live';
+      plan = 'pro';
+      dailyLimit = 5000;
+      monthlyLimit = 150000;
+      perMinuteLimit = 120;
+      bucketKey = `live:${crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16)}`;
+    } else if (/^(sms|br)_test_[a-zA-Z0-9_-]{4,}$/.test(apiKey)) {
+      mode = 'test';
+      plan = 'sandbox';
+      dailyLimit = 500;
+      monthlyLimit = 10000;
+      perMinuteLimit = 60;
+      bucketKey = `test:${crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16)}`;
+    } else {
+      res.status(401).json({
+        message: 'error',
+        error: 'Invalid API key format. Use an sms_live_... or sms_test_... key in X-API-Key.',
+        error_code: 'invalid_api_key',
+      });
+      return { ok: false };
+    }
+  }
+
+  const now = Date.now();
+  let bucket = apiQuotaBuckets.get(bucketKey);
+  if (!bucket) {
+    bucket = {
+      minuteCount: 0,
+      minuteResetAt: now + 60_000,
+      dailyCount: 0,
+      dailyResetAt: now + 86_400_000,
+      monthlyCount: 0,
+      monthlyResetAt: now + 30 * 86_400_000,
+    };
+    apiQuotaBuckets.set(bucketKey, bucket);
+  }
+  if (now > bucket.minuteResetAt) {
+    bucket.minuteCount = 0;
+    bucket.minuteResetAt = now + 60_000;
+  }
+  if (now > bucket.dailyResetAt) {
+    bucket.dailyCount = 0;
+    bucket.dailyResetAt = now + 86_400_000;
+  }
+  if (now > bucket.monthlyResetAt) {
+    bucket.monthlyCount = 0;
+    bucket.monthlyResetAt = now + 30 * 86_400_000;
+  }
+
+  if (consume && bucket.minuteCount >= perMinuteLimit) {
+    res.setHeader('X-API-Mode', mode);
+    res.setHeader('X-RateLimit-Daily-Remaining', String(Math.max(0, dailyLimit - bucket.dailyCount)));
+    res.setHeader('X-RateLimit-Period-Remaining', String(Math.max(0, monthlyLimit - bucket.monthlyCount)));
+    res.setHeader('X-RateLimit-Minute-Remaining', '0');
+    res.setHeader('X-RateLimit-Minute-Limit', String(perMinuteLimit));
+    res.status(429).json({
+      message: 'error',
+      error: 'Per-minute rate limit exceeded. Wait briefly and retry.',
+      error_code: 'rate_limit_exceeded',
+    });
+    return { ok: false };
+  }
+
+  if (consume) {
+    bucket.minuteCount += 1;
+    bucket.dailyCount += 1;
+    bucket.monthlyCount += 1;
+  }
+
+  const usage: UsageSnapshot = {
+    plan,
+    mode,
+    daily_limit: dailyLimit,
+    daily_remaining: Math.max(0, dailyLimit - bucket.dailyCount),
+    monthly_limit: monthlyLimit,
+    monthly_remaining: Math.max(0, monthlyLimit - bucket.monthlyCount),
+    per_minute_limit: perMinuteLimit,
+    minute_remaining: Math.max(0, perMinuteLimit - bucket.minuteCount),
+    expires_at: mode === 'live' ? '2027-12-31T23:59:59Z' : null,
+  };
+
+  res.setHeader('X-API-Mode', mode);
+  res.setHeader('X-RateLimit-Daily-Remaining', String(usage.daily_remaining));
+  res.setHeader('X-RateLimit-Period-Remaining', String(usage.monthly_remaining));
+  res.setHeader('X-RateLimit-Minute-Remaining', String(usage.minute_remaining));
+  res.setHeader('X-RateLimit-Minute-Limit', String(usage.per_minute_limit));
+
+  return { ok: true, usage };
+}
+
+function getNextOddsSnapshot(home: string, away: string, competition: string, usage?: UsageSnapshot) {
+  const nh = normalizeTeamName(home).normalized || home.toLowerCase().trim();
+  const na = normalizeTeamName(away).normalized || away.toLowerCase().trim();
+  const key = `${nh}::${na}`;
+  const prev = liveOddsSnapshots.get(key);
+  const nextTick = (prev?.tick ?? -1) + 1;
+  const payload = buildLiveOddsSnapshot(home, away, competition, prev?.map, nextTick, usage);
+  if (payload.ok) {
+    if (!liveOddsSnapshots.has(key) && liveOddsSnapshots.size >= MAX_SNAPSHOT_CACHE) {
+      const oldestKey = liveOddsSnapshots.keys().next().value;
+      if (oldestKey) liveOddsSnapshots.delete(oldestKey);
+    }
+    liveOddsSnapshots.set(key, { map: payload.snapshotMap, tick: nextTick });
+  }
+  return payload;
+}
+
+// 1. GET /api/v1/bookmakers (public)
+app.get('/api/v1/bookmakers', (_req, res) => {
+  res.json(buildBookmakersDirectory());
+});
+
+// 2. GET /api/v1/usage
+app.get('/api/v1/usage', (req, res) => {
+  const resolved = resolveApiUsage(req, res, false);
+  if (!resolved.ok) return;
+  res.json({ message: 'success', data: resolved.usage });
+});
+
+// 3. POST /api/v1/convert
+app.post('/api/v1/convert', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const body = req.body || {};
+  const result = buildRelayConvertPayload(
+    body.code,
+    body.from ?? body.source_bookmaker ?? body.source,
+    body.to ?? body.target_bookmaker ?? body.target,
+    body.country,
+    resolved.usage
+  );
+  res.status(result.status).json(result.body);
+});
+
+// 4. POST /api/v1/merge
+app.post('/api/v1/merge', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const body = req.body || {};
+  const result = buildRelayMergePayload(body.codes, body.bookmaker, body.country, resolved.usage);
+  res.status(result.status).json(result.body);
+});
+
+// 5. POST /api/v1/code/load (inspect booking code)
+app.post('/api/v1/code/load', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const body = req.body || {};
+  const result = buildLoadCodePayload(body.bookmaker, body.code, body.country, resolved.usage);
+  res.status(result.status).json(result.body);
+});
+
+// 6. POST /api/v1/code/compare
+app.post('/api/v1/code/compare', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const body = req.body || {};
+  const result = buildCompareCodesPayload(body.a, body.b, resolved.usage);
+  res.status(result.status).json(result.body);
+});
+
+// 7. POST /api/v1/ocr (screenshot to code — deterministic extraction, safe size/format validation)
+const ocrJsonParser = express.json({ limit: '12mb' });
+const ALLOWED_IMAGE_DATA_URL_PREFIXES = [
+  'data:image/png;base64,',
+  'data:image/jpeg;base64,',
+  'data:image/jpg;base64,',
+  'data:image/webp;base64,',
+];
+
+app.post('/api/v1/ocr', ocrJsonParser, (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const body = req.body || {};
+  if (typeof body.image_base64 === 'string' && body.image_base64.length > 0) {
+    if (body.image_base64.length > 10 * 1024 * 1024) {
+      res.status(422).json({
+        message: 'error',
+        error: 'Screenshot image exceeds 10MB limit.',
+        error_code: 'validation_failed',
+      });
+      return;
+    }
+    const lowerPrefix = body.image_base64.slice(0, 40).toLowerCase();
+    const isAllowed =
+      lowerPrefix.startsWith('data:')
+        ? ALLOWED_IMAGE_DATA_URL_PREFIXES.some((p) => lowerPrefix.startsWith(p))
+        : /^[a-z0-9+/=]+$/i.test(body.image_base64.slice(0, 32));
+    if (!isAllowed) {
+      res.status(422).json({
+        message: 'error',
+        error: 'Only PNG, JPEG, or WebP images are accepted.',
+        error_code: 'validation_failed',
+      });
+      return;
+    }
+  }
+
+  const result = buildOcrRelayPayload(
+    body.target_bookmaker ?? body.target,
+    body.country,
+    body.file_name,
+    OCR_SAMPLE_SELECTIONS,
+    resolved.usage
+  );
+  res.status(result.status).json(result.body);
+});
+
+// 8. GET /api/v1/odds?home=...&away=...&competition=...
+app.get('/api/v1/odds', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const home = typeof req.query.home === 'string' ? req.query.home : '';
+  const away = typeof req.query.away === 'string' ? req.query.away : '';
+  const competition = typeof req.query.competition === 'string' ? req.query.competition : '';
+  const result = getNextOddsSnapshot(home, away, competition, resolved.usage);
+  res.status(result.status).json(result.body);
+});
+
+// 9. GET /api/v1/odds/stream (Real-time SSE stream pushing live odds ticks every 2.5s)
+app.get('/api/v1/odds/stream', (req, res) => {
+  const resolved = resolveApiUsage(req, res, true);
+  if (!resolved.ok) return;
+  const home = typeof req.query.home === 'string' && req.query.home.trim() ? req.query.home.trim() : 'Arsenal';
+  const away = typeof req.query.away === 'string' && req.query.away.trim() ? req.query.away.trim() : 'Liverpool';
+  const competition = typeof req.query.competition === 'string' ? req.query.competition.trim() : 'Premier League';
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const emitSnapshot = () => {
+    const snap = getNextOddsSnapshot(home, away, competition, resolved.usage);
+    if (!snap.ok) {
+      res.write(`event: error\ndata: ${JSON.stringify(snap.body)}\n\n`);
+      return;
+    }
+    res.write(`event: odds\ndata: ${JSON.stringify(snap.body.data)}\n\n`);
+  };
+
+  emitSnapshot();
+  const interval = setInterval(emitSnapshot, 2500);
+  const heartbeat = setInterval(() => {
+    res.write(': keepalive\n\n');
+  }, 15_000);
+
+  req.on('close', () => {
+    clearInterval(interval);
+    clearInterval(heartbeat);
+  });
 });
 
 // Track bookmaker affiliate click (validates bookmaker ID allowlist)

@@ -90,48 +90,145 @@ export function ConvertTab({
     setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   }, [result]);
 
-  // Simulate real-time market fluctuations on converted match odds
+  // Track real-time SSE connection state
+  const [streamStatus, setStreamStatus] = useState<'connecting' | 'live' | 'fallback'>('connecting');
+
+  // Subscribe to real-time Server-Sent Events (/api/v1/odds/stream) for live odds updates
   useEffect(() => {
     if (!result || isConverting || livePaused || result.matchedSelections.length === 0) return;
 
-    const timer = window.setInterval(() => {
-      setLiveTicks((prev) => {
-        const next = { ...prev };
-        const pool = result.matchedSelections;
-        const moveCount = Math.min(pool.length, Math.random() > 0.45 ? 2 : 1);
-        const pickedIndices = new Set<number>();
-        while (pickedIndices.size < moveCount) {
-          pickedIndices.add(Math.floor(Math.random() * pool.length));
-        }
-        let netDelta = 0;
-        pickedIndices.forEach((idx) => {
-          const item = pool[idx];
-          const current = next[item.selection.id] ?? { odds: item.targetOdds, direction: 'live' as const, seq: 0 };
-          const step = (Math.floor(Math.random() * 4) + 1) * 0.01;
-          const up = Math.random() > 0.48;
-          const candidate = Number((current.odds + (up ? step : -step)).toFixed(2));
-          // Keep odds realistic around baseline targetOdds
-          const minOdds = Math.max(1.06, Number((item.targetOdds * 0.92).toFixed(2)));
-          const maxOdds = Number((item.targetOdds * 1.09).toFixed(2));
-          const updatedOdds = Math.min(maxOdds, Math.max(minOdds, candidate));
-          if (updatedOdds !== current.odds) {
-            netDelta += updatedOdds - current.odds;
-            next[item.selection.id] = {
-              odds: updatedOdds,
-              direction: updatedOdds > current.odds ? 'up' : 'down',
-              seq: current.seq + 1,
-            };
-          }
-        });
-        if (netDelta !== 0) {
-          setTotalDirection(netDelta > 0 ? 'up' : 'down');
-          setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-        }
-        return next;
-      });
-    }, 2600);
+    const lead = result.matchedSelections[0].selection;
+    let fallbackTimer: number | null = null;
+    let source: EventSource | null = null;
+    let closed = false;
 
-    return () => window.clearInterval(timer);
+    const startFallback = () => {
+      if (closed || fallbackTimer !== null) return;
+      setStreamStatus('fallback');
+      fallbackTimer = window.setInterval(() => {
+        setLiveTicks((prev) => {
+          const next = { ...prev };
+          const pool = result.matchedSelections;
+          const moveCount = Math.min(pool.length, Math.random() > 0.45 ? 2 : 1);
+          const pickedIndices = new Set<number>();
+          while (pickedIndices.size < moveCount) {
+            pickedIndices.add(Math.floor(Math.random() * pool.length));
+          }
+          let netDelta = 0;
+          pickedIndices.forEach((idx) => {
+            const item = pool[idx];
+            const current = next[item.selection.id] ?? { odds: item.targetOdds, direction: 'live' as const, seq: 0 };
+            const step = (Math.floor(Math.random() * 4) + 1) * 0.01;
+            const up = Math.random() > 0.48;
+            const candidate = Number((current.odds + (up ? step : -step)).toFixed(2));
+            const minOdds = Math.max(1.06, Number((item.targetOdds * 0.92).toFixed(2)));
+            const maxOdds = Number((item.targetOdds * 1.09).toFixed(2));
+            const updatedOdds = Math.min(maxOdds, Math.max(minOdds, candidate));
+            if (updatedOdds !== current.odds) {
+              netDelta += updatedOdds - current.odds;
+              next[item.selection.id] = {
+                odds: updatedOdds,
+                direction: updatedOdds > current.odds ? 'up' : 'down',
+                seq: current.seq + 1,
+              };
+            }
+          });
+          if (netDelta !== 0) {
+            setTotalDirection(netDelta > 0 ? 'up' : 'down');
+            setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+          }
+          return next;
+        });
+      }, 2600);
+    };
+
+    try {
+      const qs = new URLSearchParams({
+        home: lead.homeTeam,
+        away: lead.awayTeam,
+        competition: lead.league,
+      });
+      setStreamStatus('connecting');
+      source = new EventSource(`/api/v1/odds/stream?${qs.toString()}`);
+
+      source.addEventListener('open', () => {
+        if (!closed) setStreamStatus('live');
+      });
+
+      source.addEventListener('odds', (ev: Event) => {
+        if (closed) return;
+        setStreamStatus('live');
+        try {
+          const payload = JSON.parse((ev as MessageEvent<string>).data) as {
+            tick?: number;
+            markets?: Array<{
+              market_id: string;
+              name: string;
+              outcomes: Array<{
+                name: string;
+                odds: Record<string, number>;
+                changes: Record<string, { delta: number; direction: 'up' | 'down' }>;
+              }>;
+            }>;
+          };
+          if (!payload.tick || payload.tick === 0) {
+            setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+            return;
+          }
+          const targetBk = result.targetBookmakerId;
+          setLiveTicks((prev) => {
+            const next = { ...prev };
+            let netDelta = 0;
+            const markets = payload.markets ?? [];
+            result.matchedSelections.forEach((item, idx) => {
+              const current = next[item.selection.id] ?? { odds: item.targetOdds, direction: 'live' as const, seq: 0 };
+              // Map server-pushed odds delta onto each leg deterministically
+              const mkt = markets[idx % Math.max(1, markets.length)];
+              const out = mkt?.outcomes[idx % Math.max(1, mkt.outcomes.length)];
+              const bkChange =
+                out?.changes?.[targetBk] ??
+                (out?.changes ? Object.values(out.changes)[0] : undefined);
+              if (bkChange && Math.abs(bkChange.delta) >= 0.005) {
+                const candidate = Number((current.odds + bkChange.delta).toFixed(2));
+                const minOdds = Math.max(1.06, Number((item.targetOdds * 0.92).toFixed(2)));
+                const maxOdds = Number((item.targetOdds * 1.09).toFixed(2));
+                const updatedOdds = Math.min(maxOdds, Math.max(minOdds, candidate));
+                if (updatedOdds !== current.odds) {
+                  netDelta += updatedOdds - current.odds;
+                  next[item.selection.id] = {
+                    odds: updatedOdds,
+                    direction: updatedOdds > current.odds ? 'up' : 'down',
+                    seq: current.seq + 1,
+                  };
+                }
+              }
+            });
+            if (netDelta !== 0) {
+              setTotalDirection(netDelta > 0 ? 'up' : 'down');
+              setLastTickAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+            }
+            return next;
+          });
+        } catch {
+          // Ignore malformed chunk
+        }
+      });
+
+      source.addEventListener('error', () => {
+        if (closed) return;
+        source?.close();
+        source = null;
+        startFallback();
+      });
+    } catch {
+      startFallback();
+    }
+
+    return () => {
+      closed = true;
+      source?.close();
+      if (fallbackTimer !== null) window.clearInterval(fallbackTimer);
+    };
   }, [result, isConverting, livePaused]);
 
   useEffect(() => {
@@ -538,7 +635,11 @@ export function ConvertTab({
                 )}
               </div>
               <div className="flex items-center gap-2.5 text-[11px] text-[#667982] font-mono">
-                {lastTickAt && <span className="tabular-nums">Tick {lastTickAt}</span>}
+                {lastTickAt && (
+                  <span className="tabular-nums">
+                    {!livePaused && streamStatus === 'live' ? 'SSE' : 'Tick'} {lastTickAt}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => setLivePaused((prev) => !prev)}

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\IntelligenceController;
 use App\Http\Controllers\Api\V1\MergeController;
 use App\Http\Controllers\Api\V1\OcrController;
 use App\Http\Controllers\Api\V1\PublicConfigController;
+use App\Http\Controllers\Api\V1\RelayApiController;
 use App\Http\Controllers\Api\V1\SlipController;
 use App\Http\Controllers\Api\V1\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,17 @@ Route::prefix('v1')->group(function () {
     Route::get('/conversions/public-feed', [PublicConfigController::class, 'publicFeed']);
     Route::post('/translate', [ConversionController::class, 'translate']);
     Route::post('/bookmakers/{code}/affiliate-click', [PublicConfigController::class, 'trackAffiliateClick']);
+
+    // BetRelay-compatible Real-Time v1 API Suite (REST + SSE odds stream)
+    Route::get('/bookmakers', [RelayApiController::class, 'bookmakers']);
+    Route::get('/usage', [RelayApiController::class, 'usage']);
+    Route::post('/convert', [RelayApiController::class, 'convert']);
+    Route::post('/merge', [RelayApiController::class, 'merge']);
+    Route::post('/code/load', [RelayApiController::class, 'loadCode']);
+    Route::post('/code/compare', [RelayApiController::class, 'compareCodes']);
+    Route::post('/ocr', [RelayApiController::class, 'ocr']);
+    Route::get('/odds', [RelayApiController::class, 'odds']);
+    Route::get('/odds/stream', [RelayApiController::class, 'streamOdds']);
 
     // Web Admin Auth endpoints (public login / one-time first-run setup)
     Route::get('/admin/status', [AdminAuthController::class, 'status']);

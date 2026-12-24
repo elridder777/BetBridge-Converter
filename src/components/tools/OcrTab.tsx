@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   Copy,
+  ExternalLink,
   Image as ImageIcon,
   Loader2,
   ScanText,
@@ -17,6 +18,7 @@ import {
 } from '../../data/mockData';
 import type { Selection } from '../../types';
 import { calculateTotalOdds, getTargetBookmakers } from '../../utils/betting';
+import { buildShareUrl } from '../../utils/relayApi';
 
 interface OcrTabProps {
   onSendToConverter: (code: string, sourceBookmakerId: string) => void;
@@ -39,6 +41,7 @@ export function OcrTab({
   const [isScanning, setIsScanning] = useState(false);
   const [extracted, setExtracted] = useState<{
     code: string;
+    shareUrl?: string;
     selections: Selection[];
     totalOdds: number;
     ocrConfidence: number;
@@ -68,14 +71,80 @@ export function OcrTab({
     setExtracted(null);
   };
 
-  const handleExtract = () => {
+  const handleExtract = async () => {
     if (!previewUrl) return;
     setIsScanning(true);
     setExtracted(null);
 
+    try {
+      const response = await fetch('/api/v1/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_bookmaker: targetBookmakerId,
+          country: 'ng',
+          file_name: fileName ?? 'betslip.jpg',
+          image_base64: previewUrl.startsWith('data:image/') ? previewUrl : undefined,
+        }),
+      });
+      if (response.ok) {
+        const json = (await response.json()) as {
+          data: {
+            shareCode: string;
+            shareURL: string;
+            confidence: number;
+            totalOdds: number;
+            selections: Array<{
+              id: string;
+              matchId: string;
+              home: string;
+              away: string;
+              competition: string;
+              market: string;
+              pick: string;
+              odds: number;
+              confidence: number;
+              kickoff: string;
+            }>;
+          };
+        };
+        const d = json.data;
+        const mappedSelections: Selection[] = d.selections.map((s) => ({
+          id: s.id,
+          matchId: s.matchId,
+          homeTeam: s.home,
+          awayTeam: s.away,
+          league: s.competition,
+          market: s.market,
+          pick: s.pick,
+          odds: s.odds,
+          confidence: s.confidence,
+          kickoff: s.kickoff,
+          status: 'matched',
+        }));
+        setExtracted({
+          code: d.shareCode,
+          shareUrl: d.shareURL,
+          selections: mappedSelections,
+          totalOdds: d.totalOdds,
+          ocrConfidence: d.confidence,
+        });
+        setIsScanning(false);
+        onNotify(
+          'OCR Extraction Complete',
+          `${mappedSelections.length} selections extracted into booking code ${d.shareCode}.`,
+          'emerald'
+        );
+        return;
+      }
+    } catch {
+      // Offline / static fallback
+    }
+
     window.setTimeout(() => {
       setExtracted({
         code: 'OCR864',
+        shareUrl: buildShareUrl(targetBookmakerId, 'OCR864', 'ng'),
         selections: OCR_SAMPLE_SELECTIONS,
         totalOdds: calculateTotalOdds(OCR_SAMPLE_SELECTIONS),
         ocrConfidence: 97.4,
@@ -86,7 +155,7 @@ export function OcrTab({
         '4 selections extracted into booking code OCR864.',
         'emerald'
       );
-    }, 1400);
+    }, 600);
   };
 
   const handleCopy = () => {
@@ -260,6 +329,17 @@ export function OcrTab({
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 <span>{copied ? 'Copied' : 'Copy Code'}</span>
               </button>
+              {extracted.shareUrl && (
+                <a
+                  href={extracted.shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-10 px-3.5 rounded-lg border border-[#26373E] bg-[#101619] hover:border-[#06B6D4]/50 text-[#EFF4F6] text-[13px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#06B6D4]" />
+                  <span>Open</span>
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => onSendToConverter(extracted.code, targetBookmakerId)}

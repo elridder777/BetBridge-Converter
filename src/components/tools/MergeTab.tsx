@@ -4,7 +4,9 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Layers,
+  Loader2,
   Plus,
   SlidersHorizontal,
   Trash2,
@@ -12,6 +14,7 @@ import {
 import { BOOKMAKERS, BOOKMAKER_MAP, resolveBookingSlip } from '../../data/mockData';
 import type { MergeResult, Selection } from '../../types';
 import { getTargetBookmakers, mergeBookingCodes } from '../../utils/betting';
+import { buildShareUrl } from '../../utils/relayApi';
 
 interface MergeTabProps {
   onSendToOptimiser: (selections: Selection[], bookmakerId: string, label: string) => void;
@@ -23,12 +26,13 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
   const [bookmakerId, setBookmakerId] = useState('sportybet');
   const [codes, setCodes] = useState<string[]>(['58CFLYL', 'MS720K']);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<MergeResult | null>(null);
+  const [isMerging, setIsMerging] = useState(false);
+  const [result, setResult] = useState<(MergeResult & { shareUrl?: string }) | null>(null);
   const [copied, setCopied] = useState(false);
 
   const handleAddCode = () => {
-    if (codes.length >= 6) {
-      setError('You can merge up to 6 booking codes at once.');
+    if (codes.length >= 10) {
+      setError('You can merge up to 10 booking codes at once here (API supports up to 100).');
       return;
     }
     setCodes((prev) => [...prev, '']);
@@ -46,7 +50,7 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
     if (error) setError(null);
   };
 
-  const handleMerge = (e: React.FormEvent) => {
+  const handleMerge = async (e: React.FormEvent) => {
     e.preventDefault();
     const filled = codes.map((c) => c.trim().toUpperCase()).filter(Boolean);
     if (filled.length < 2) {
@@ -54,9 +58,106 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
       return;
     }
     setError(null);
+    setIsMerging(true);
+
+    try {
+      const response = await fetch('/api/v1/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookmaker: bookmakerId,
+          codes: filled,
+          country: 'ng',
+        }),
+      });
+      if (response.ok) {
+        const json = (await response.json()) as {
+          data: {
+            shareCode: string;
+            shareURL: string;
+            bookmaker: string;
+            inputCodes: string[];
+            totalOdds: number;
+            selections: Array<{
+              id: string;
+              matchId: string;
+              home: string;
+              away: string;
+              competition: string;
+              kickoff: string;
+              market: string;
+              pick: string;
+              odds: number;
+              confidence: number;
+            }>;
+            removedDuplicates: Array<{
+              id: string;
+              home: string;
+              away: string;
+              market: string;
+              pick: string;
+              reason: string;
+            }>;
+          };
+        };
+        const d = json.data;
+        const apiMerged: MergeResult & { shareUrl?: string } = {
+          mergedCode: d.shareCode,
+          bookmakerId: d.bookmaker,
+          inputCodes: d.inputCodes,
+          totalOdds: d.totalOdds,
+          shareUrl: d.shareURL,
+          uniqueSelections: d.selections.map((s) => ({
+            id: s.id,
+            matchId: s.matchId,
+            homeTeam: s.home,
+            awayTeam: s.away,
+            league: s.competition,
+            kickoff: s.kickoff,
+            market: s.market,
+            pick: s.pick,
+            odds: s.odds,
+            confidence: s.confidence,
+            status: 'matched',
+          })),
+          removedDuplicates: d.removedDuplicates.map((dup) => ({
+            id: dup.id,
+            matchId: dup.id,
+            homeTeam: dup.home,
+            awayTeam: dup.away,
+            league: '',
+            kickoff: '',
+            market: dup.market,
+            pick: dup.pick,
+            odds: 1,
+            confidence: 0,
+            status: 'duplicate',
+            reason: dup.reason,
+          })),
+        };
+        setResult(apiMerged);
+        setIsMerging(false);
+        onNotify(
+          'Codes Merged',
+          `${apiMerged.uniqueSelections.length} unique selections combined (${apiMerged.removedDuplicates.length} duplicates removed).`,
+          'emerald'
+        );
+        return;
+      }
+      if (response.status === 422) {
+        const err = (await response.json().catch(() => null)) as { error?: string } | null;
+        setError(err?.error ?? 'Unable to merge these booking codes.');
+        setIsMerging(false);
+        return;
+      }
+    } catch {
+      // Offline / static preview fallback
+    }
+
     const slips = filled.map((code) => resolveBookingSlip(code, bookmakerId));
     const merged = mergeBookingCodes(slips, BOOKMAKER_MAP[bookmakerId]);
-    setResult(merged);
+    setResult({ ...merged, shareUrl: buildShareUrl(bookmakerId, merged.mergedCode, 'ng') });
+    setIsMerging(false);
     onNotify(
       'Codes Merged',
       `${merged.uniqueSelections.length} unique selections combined (${merged.removedDuplicates.length} duplicates removed).`,
@@ -157,10 +258,11 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
 
         <button
           type="submit"
-          className="w-full h-12 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] text-[#03161A] font-semibold text-[15px] flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+          disabled={isMerging}
+          className="w-full h-12 rounded-lg bg-[#06B6D4] hover:bg-[#22D3EE] disabled:opacity-70 text-[#03161A] font-semibold text-[15px] flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
         >
-          <Layers className="h-4 w-4" />
-          <span>Merge & Deduplicate Codes</span>
+          {isMerging ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+          <span>{isMerging ? 'Merging Codes…' : 'Merge & Deduplicate Codes'}</span>
         </button>
       </form>
 
@@ -188,6 +290,17 @@ export function MergeTab({ onSendToOptimiser, onNotify }: MergeTabProps) {
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 <span>{copied ? 'Copied' : 'Copy Code'}</span>
               </button>
+              {result.shareUrl && (
+                <a
+                  href={result.shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-10 px-3.5 rounded-lg border border-[#26373E] bg-[#101619] hover:border-[#06B6D4]/50 text-[#EFF4F6] text-[13px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#06B6D4]" />
+                  <span>Open</span>
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() =>
