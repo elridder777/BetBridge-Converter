@@ -46,9 +46,11 @@ export interface RawSourceSelection {
 
 export interface TargetCatalogFlatMarket {
   market_id: string;
+  name?: string;
   canonical_market?: string;
   market_name?: string;
   outcome_id: string;
+  name_outcome?: string;
   outcome?: string;
   outcome_name?: string;
   specifier?: string | number | null;
@@ -57,6 +59,7 @@ export interface TargetCatalogFlatMarket {
 
 export interface TargetCatalogNestedOutcome {
   outcome_id: string;
+  name?: string;
   outcome?: string;
   outcome_name?: string;
   specifier?: string | number | null;
@@ -65,6 +68,7 @@ export interface TargetCatalogNestedOutcome {
 
 export interface TargetCatalogNestedMarket {
   market_id: string;
+  name?: string;
   canonical_market?: string;
   market_name?: string;
   specifier?: string | number | null;
@@ -154,8 +158,17 @@ const LIVE_STATUS_TOKENS = new Set([
 ]);
 
 const CLUB_ALIAS_MAP: Record<string, string> = {
-  psg: 'paris saint germain',
-  'paris sg': 'paris saint germain',
+  psg: 'paris st germain',
+  'paris sg': 'paris st germain',
+  'paris saint germain': 'paris st germain',
+  'olympique lyonnais': 'lyon',
+  'olympique lyon': 'lyon',
+  'olympique marseille': 'marseille',
+  'olympique de marseille': 'marseille',
+  'sporting lisbon': 'sporting',
+  'sporting cp': 'sporting',
+  'rb leipzig': 'leipzig',
+  'juventus turin': 'juventus',
   bvb: 'borussia dortmund',
   dortmund: 'borussia dortmund',
   'man utd': 'manchester utd',
@@ -603,6 +616,7 @@ interface FlattenedCatalogMarket {
   outcome_id: string;
   outcome: string;
   specifier: string | null;
+  raw_specifier: string | null;
   odds?: number;
 }
 
@@ -613,9 +627,12 @@ function flattenCatalogMarkets(event: TargetCatalogEvent): FlattenedCatalogMarke
     if ('outcomes' in entry && Array.isArray(entry.outcomes)) {
       for (const out of entry.outcomes) {
         const rawSpec = out.specifier ?? entry.specifier ?? null;
+        const rawSpecStr = rawSpec === null || rawSpec === undefined || String(rawSpec).trim() === ''
+          ? null
+          : String(rawSpec).trim();
         const parsed = resolveCatalogMarketDescriptor(
-          entry.canonical_market ?? entry.market_name ?? entry.market_id,
-          out.outcome ?? out.outcome_name ?? out.outcome_id,
+          entry.canonical_market ?? entry.market_name ?? entry.name ?? entry.market_id,
+          out.outcome ?? out.outcome_name ?? out.name ?? out.outcome_id,
           rawSpec,
           event.home_team,
           event.away_team
@@ -626,15 +643,20 @@ function flattenCatalogMarkets(event: TargetCatalogEvent): FlattenedCatalogMarke
           outcome_id: String(out.outcome_id),
           outcome: parsed.outcome,
           specifier: parsed.specifier,
+          raw_specifier: rawSpecStr,
           odds: out.odds,
         });
       }
     } else {
       const m = entry as TargetCatalogFlatMarket;
+      const rawSpec = m.specifier ?? null;
+      const rawSpecStr = rawSpec === null || rawSpec === undefined || String(rawSpec).trim() === ''
+        ? null
+        : String(rawSpec).trim();
       const parsed = resolveCatalogMarketDescriptor(
-        m.canonical_market ?? m.market_name ?? m.market_id,
-        m.outcome ?? m.outcome_name ?? m.outcome_id,
-        m.specifier ?? null,
+        m.canonical_market ?? m.market_name ?? m.name ?? m.market_id,
+        m.outcome ?? m.outcome_name ?? m.name_outcome ?? m.outcome_id,
+        rawSpec,
         event.home_team,
         event.away_team
       );
@@ -644,6 +666,7 @@ function flattenCatalogMarkets(event: TargetCatalogEvent): FlattenedCatalogMarke
         outcome_id: String(m.outcome_id),
         outcome: parsed.outcome,
         specifier: parsed.specifier,
+        raw_specifier: rawSpecStr,
         odds: m.odds,
       });
     }
@@ -725,10 +748,10 @@ function resolveCatalogMarketDescriptor(
 function compareSpecifiers(a: string | null, b: string | null): boolean {
   if (a === null && b === null) return true;
   if (a === null || b === null) return false;
-  const numA = Number(a);
-  const numB = Number(b);
-  if (Number.isFinite(numA) && Number.isFinite(numB)) {
-    return Math.abs(numA - numB) < 0.0001;
+  const numStrA = normalizeNumericLine(a);
+  const numStrB = normalizeNumericLine(b);
+  if (numStrA !== null && numStrB !== null) {
+    return Math.abs(Number(numStrA) - Number(numStrB)) < 0.0001;
   }
   return a.toUpperCase() === b.toUpperCase();
 }
@@ -831,7 +854,7 @@ export function translateSelections(input: TranslationInput): TranslationOutput 
     );
     const rawMarket = String(sel.market ?? sel.raw_market ?? sel.market_name ?? '').trim();
     const rawOutcome = String(sel.outcome ?? sel.raw_outcome ?? sel.pick ?? sel.selection ?? '').trim();
-    const sourceMarketLabel = rawOutcome ? `${rawMarket}: ${rawOutcome}` : rawMarket || 'UNKNOWN';
+    const sourceMarketLabel = rawOutcome ? `${rawMarket} - ${rawOutcome}` : rawMarket || 'UNKNOWN';
 
     // Rule 3: Skip in-play/live source events immediately — never guess
     if (isLiveStatus(sel.status, sel.is_live)) {
@@ -927,7 +950,7 @@ export function translateSelections(input: TranslationInput): TranslationOutput 
       canonical_market: canonical.canonical_market,
       target_market_id: matchedMarket.market_id,
       target_outcome_id: matchedMarket.outcome_id,
-      specifier: matchedMarket.specifier ?? canonical.specifier ?? null,
+      specifier: matchedMarket.raw_specifier ?? matchedMarket.specifier ?? canonical.specifier ?? null,
       status: 'MATCHED',
     });
   }

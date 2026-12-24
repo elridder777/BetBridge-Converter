@@ -152,28 +152,57 @@ describe('schemaTranslator entity resolution', () => {
     assert.equal(combo?.specifier, '2.5');
   });
 
-  it('skips LOW_CONFIDENCE, LIVE_EVENT, and MARKET_UNAVAILABLE without guessing', () => {
+  it('matches exact nested Sportybet -> Bet9ja contract and preserves target specifiers', () => {
     const out = translateSelections(SAMPLE_TRANSLATOR_INPUT);
-    assert.equal(out.summary.total_input, 5);
-    assert.equal(out.summary.matched, 2);
-    assert.equal(out.summary.skipped, 3);
+    assert.deepEqual(out.summary, {
+      total_input: 4,
+      matched: 2,
+      skipped: 2,
+    });
+    assert.equal(out.source_bookmaker, 'Sportybet');
+    assert.equal(out.target_bookmaker, 'Bet9ja');
 
-    const reasons = out.skipped_selections.map((s) => s.reason).sort();
-    assert.deepEqual(reasons, ['LIVE_EVENT', 'MARKET_UNAVAILABLE', 'NOT_FOUND']);
+    assert.equal(out.converted_selections[0].source_event, 'Man. Utd vs Chelsea FC');
+    assert.equal(out.converted_selections[0].target_event_id, 'b9j_88412');
+    assert.equal(out.converted_selections[0].target_event_name, 'Manchester United - Chelsea');
+    assert.equal(out.converted_selections[0].canonical_market, 'TOTAL_GOALS');
+    assert.equal(out.converted_selections[0].target_market_id, '18');
+    assert.equal(out.converted_selections[0].target_outcome_id, '12');
+    assert.equal(out.converted_selections[0].specifier, 'total=2.5');
+    assert.equal(out.converted_selections[0].status, 'MATCHED');
+    assert.ok(out.converted_selections[0].confidence_score >= 0.85);
 
-    for (const c of out.converted_selections) {
-      assert.equal(c.status, 'MATCHED');
-      assert.ok(c.confidence_score >= 0.85);
-      assert.ok(c.target_event_id.length > 0);
-      assert.ok(c.target_market_id.length > 0);
-      assert.ok(c.target_outcome_id.length > 0);
-    }
+    assert.equal(out.converted_selections[1].source_event, 'Arsenal vs Liverpool');
+    assert.equal(out.converted_selections[1].target_event_id, 'b9j_88419');
+    assert.equal(out.converted_selections[1].target_event_name, 'Arsenal FC - Liverpool FC');
+    assert.equal(out.converted_selections[1].canonical_market, 'BTTS');
+    assert.equal(out.converted_selections[1].target_market_id, '29');
+    assert.equal(out.converted_selections[1].target_outcome_id, '74');
+    assert.equal(out.converted_selections[1].specifier, null);
+    assert.equal(out.converted_selections[1].status, 'MATCHED');
+    assert.ok(out.converted_selections[1].confidence_score >= 0.85);
 
-    const lowConf = translateSelections({
+    assert.deepEqual(out.skipped_selections, [
+      {
+        source_event: 'Barcelona U21 vs Real Madrid U21',
+        source_market: '1X2 - Home',
+        reason: 'NOT_FOUND',
+      },
+      {
+        source_event: 'PSG vs Lyon',
+        source_market: '1st Half Asian Corner - Over 4.5',
+        reason: 'MARKET_UNAVAILABLE',
+      },
+    ]);
+  });
+
+  it('skips LOW_CONFIDENCE and LIVE_EVENT without guessing', () => {
+    const out = translateSelections({
       source_bookmaker: 'Sportybet',
       target_bookmaker: 'Bet9ja',
       source_selections: [
         { home_team: 'Barcelona', away_team: 'Villanueva FC', kickoff: '2026-12-24T20:00:00Z', market: '1X2', outcome: '1' },
+        { home_team: 'Bayern München', away_team: 'Bayer Leverkusen', kickoff: '2026-12-24T17:30:00Z', market: '1X2', outcome: '1', status: 'LIVE' },
       ],
       target_catalog: [
         {
@@ -184,9 +213,19 @@ describe('schemaTranslator entity resolution', () => {
           status: 'PRE_MATCH',
           markets: [{ market_id: 'S_1X2', canonical_market: '1X2', outcome_id: '1', outcome: '1', specifier: null }],
         },
+        {
+          event_id: 'E-LIVE',
+          home_team: 'Bayern Munich',
+          away_team: 'Leverkusen',
+          kickoff: '2026-12-24T17:30:00Z',
+          status: 'LIVE',
+          markets: [{ market_id: 'S_1X2', canonical_market: '1X2', outcome_id: '1', outcome: '1', specifier: null }],
+        },
       ],
     });
-    assert.equal(lowConf.summary.matched, 0);
-    assert.equal(lowConf.skipped_selections[0].reason, 'LOW_CONFIDENCE');
+    assert.equal(out.summary.matched, 0);
+    assert.equal(out.summary.skipped, 2);
+    assert.equal(out.skipped_selections[0].reason, 'LOW_CONFIDENCE');
+    assert.equal(out.skipped_selections[1].reason, 'LIVE_EVENT');
   });
 });

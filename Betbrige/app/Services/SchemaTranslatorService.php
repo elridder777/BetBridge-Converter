@@ -26,8 +26,17 @@ class SchemaTranslatorService
     ];
 
     private const CLUB_ALIASES = [
-        'psg' => 'paris saint germain',
-        'paris sg' => 'paris saint germain',
+        'psg' => 'paris st germain',
+        'paris sg' => 'paris st germain',
+        'paris saint germain' => 'paris st germain',
+        'olympique lyonnais' => 'lyon',
+        'olympique lyon' => 'lyon',
+        'olympique marseille' => 'marseille',
+        'olympique de marseille' => 'marseille',
+        'sporting lisbon' => 'sporting',
+        'sporting cp' => 'sporting',
+        'rb leipzig' => 'leipzig',
+        'juventus turin' => 'juventus',
         'bvb' => 'borussia dortmund',
         'dortmund' => 'borussia dortmund',
         'man utd' => 'manchester utd',
@@ -74,7 +83,7 @@ class SchemaTranslatorService
 
             $rawMarket = trim((string) ($sel['market'] ?? $sel['raw_market'] ?? $sel['market_name'] ?? ''));
             $rawOutcome = trim((string) ($sel['outcome'] ?? $sel['raw_outcome'] ?? $sel['pick'] ?? $sel['selection'] ?? ''));
-            $sourceMarketLabel = $rawOutcome !== '' ? "{$rawMarket}: {$rawOutcome}" : ($rawMarket !== '' ? $rawMarket : 'UNKNOWN');
+            $sourceMarketLabel = $rawOutcome !== '' ? "{$rawMarket} - {$rawOutcome}" : ($rawMarket !== '' ? $rawMarket : 'UNKNOWN');
 
             if ($this->isLive($sel['status'] ?? null, $sel['is_live'] ?? false)) {
                 $skipped[] = [
@@ -176,7 +185,7 @@ class SchemaTranslatorService
                 'canonical_market' => $canonical['canonical_market'],
                 'target_market_id' => $matchedMarket['market_id'],
                 'target_outcome_id' => $matchedMarket['outcome_id'],
-                'specifier' => $matchedMarket['specifier'] ?? $canonical['specifier'] ?? null,
+                'specifier' => $matchedMarket['raw_specifier'] ?? $matchedMarket['specifier'] ?? $canonical['specifier'] ?? null,
                 'status' => 'MATCHED',
             ];
         }
@@ -489,10 +498,12 @@ class SchemaTranslatorService
                     if (! is_array($out)) {
                         continue;
                     }
+                    $rawSpec = $out['specifier'] ?? $entry['specifier'] ?? null;
+                    $rawSpecStr = ($rawSpec === null || trim((string) $rawSpec) === '') ? null : trim((string) $rawSpec);
                     $resolved = $this->resolveCatalogMarket(
-                        (string) ($entry['canonical_market'] ?? $entry['market_name'] ?? $entry['market_id'] ?? ''),
-                        (string) ($out['outcome'] ?? $out['outcome_name'] ?? $out['outcome_id'] ?? ''),
-                        $out['specifier'] ?? $entry['specifier'] ?? null,
+                        (string) ($entry['canonical_market'] ?? $entry['market_name'] ?? $entry['name'] ?? $entry['market_id'] ?? ''),
+                        (string) ($out['outcome'] ?? $out['outcome_name'] ?? $out['name'] ?? $out['outcome_id'] ?? ''),
+                        $rawSpec,
                         (string) ($event['home_team'] ?? ''),
                         (string) ($event['away_team'] ?? '')
                     );
@@ -502,13 +513,16 @@ class SchemaTranslatorService
                         'outcome_id' => (string) $out['outcome_id'],
                         'outcome' => $resolved['outcome'],
                         'specifier' => $resolved['specifier'],
+                        'raw_specifier' => $rawSpecStr,
                     ];
                 }
             } else {
+                $rawSpec = $entry['specifier'] ?? null;
+                $rawSpecStr = ($rawSpec === null || trim((string) $rawSpec) === '') ? null : trim((string) $rawSpec);
                 $resolved = $this->resolveCatalogMarket(
-                    (string) ($entry['canonical_market'] ?? $entry['market_name'] ?? $entry['market_id'] ?? ''),
-                    (string) ($entry['outcome'] ?? $entry['outcome_name'] ?? $entry['outcome_id'] ?? ''),
-                    $entry['specifier'] ?? null,
+                    (string) ($entry['canonical_market'] ?? $entry['market_name'] ?? $entry['name'] ?? $entry['market_id'] ?? ''),
+                    (string) ($entry['outcome'] ?? $entry['outcome_name'] ?? $entry['name_outcome'] ?? $entry['outcome_id'] ?? ''),
+                    $rawSpec,
                     (string) ($event['home_team'] ?? ''),
                     (string) ($event['away_team'] ?? '')
                 );
@@ -518,6 +532,7 @@ class SchemaTranslatorService
                     'outcome_id' => (string) $entry['outcome_id'],
                     'outcome' => $resolved['outcome'],
                     'specifier' => $resolved['specifier'],
+                    'raw_specifier' => $rawSpecStr,
                 ];
             }
         }
@@ -631,8 +646,10 @@ class SchemaTranslatorService
         if ($a === null || $b === null) {
             return false;
         }
-        if (is_numeric($a) && is_numeric($b)) {
-            return abs(((float) $a) - ((float) $b)) < 0.0001;
+        $numA = $this->normalizeNumber($a);
+        $numB = $this->normalizeNumber($b);
+        if ($numA !== null && $numB !== null) {
+            return abs(((float) $numA) - ((float) $numB)) < 0.0001;
         }
         return strtoupper($a) === strtoupper($b);
     }
