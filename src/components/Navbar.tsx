@@ -18,6 +18,7 @@ const NAV_ITEMS: Array<{ id: PageRoute; label: string }> = [
   { id: 'converter', label: 'Converter' },
   { id: 'safe-bets', label: 'Safe Bets' },
   { id: 'predictions', label: 'Predictions' },
+  { id: 'livescore', label: 'Livescore' },
   { id: 'odds-arb', label: 'Odds & Arb' },
   { id: 'optimiser', label: 'Optimiser' },
   { id: 'bankroll', label: 'Bankroll' },
@@ -45,7 +46,7 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#1B262B] bg-[#080B0D]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-2 xl:gap-4 px-4 lg:px-5 xl:px-8">
         {/* Brand Logo */}
         <button
           type="button"
@@ -85,17 +86,23 @@ export function Navbar({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`relative inline-flex items-center h-16 px-2 text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                className={`relative inline-flex items-center gap-1.5 h-16 px-1.5 xl:px-2 text-[12px] xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
                   active
                     ? 'text-[#EFF4F6]'
                     : 'text-[#94A6AE] hover:text-[#EFF4F6]'
                 }`}
                 aria-current={active ? 'page' : undefined}
               >
-                {item.label}
+                {item.id === 'livescore' && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#22C55E] animate-pulse shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{item.label}</span>
                 {active && (
                   <span
-                    className="absolute inset-x-2 bottom-0 h-[2px] bg-[#06B6D4]"
+                    className="absolute inset-x-1.5 xl:inset-x-2 bottom-0 h-[2px] bg-[#06B6D4]"
                     aria-hidden="true"
                   />
                 )}
@@ -108,8 +115,12 @@ export function Navbar({
         <div className="flex items-center gap-2 shrink-0">
           {supportConfig.enabled && (
             <>
-              <BuyMeACoffeeButton config={supportConfig} variant="navbar" className="hidden xl:inline-flex" />
-              <BuyMeACoffeeButton config={supportConfig} variant="navbar-icon" className="hidden sm:inline-flex xl:hidden" />
+              <div className="hidden xl:flex shrink-0">
+                <BuyMeACoffeeButton config={supportConfig} variant="navbar" />
+              </div>
+              <div className="hidden sm:flex xl:hidden shrink-0">
+                <BuyMeACoffeeButton config={supportConfig} variant="navbar-icon" />
+              </div>
             </>
           )}
           <button
@@ -139,14 +150,14 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onOpenAuth('login')}
-                className="h-9 px-3.5 text-[13px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] transition-colors whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+                className="h-9 px-2.5 xl:px-3.5 text-[12.5px] xl:text-[13px] font-medium text-[#94A6AE] hover:text-[#EFF4F6] transition-colors whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
               >
                 Login
               </button>
               <button
                 type="button"
                 onClick={() => onOpenAuth('signup')}
-                className="h-9 px-4 text-[13px] font-semibold text-[#03161A] bg-[#06B6D4] hover:bg-[#22D3EE] transition-colors whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] focus-visible:ring-offset-2 focus-visible:ring-offset-[#080B0D]"
+                className="h-9 px-3 xl:px-4 text-[12.5px] xl:text-[13px] font-semibold text-[#03161A] bg-[#06B6D4] hover:bg-[#22D3EE] transition-colors whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] focus-visible:ring-offset-2 focus-visible:ring-offset-[#080B0D]"
               >
                 Sign Up
               </button>

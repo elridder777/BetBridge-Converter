@@ -123,6 +123,14 @@ return [
         'bot_token' => env('BETBRIDGE_TELEGRAM_BOT_TOKEN', ''),
     ],
 
+    'sportmonks' => [
+        'token' => env('SPORTMONKS_API_TOKEN', ''),
+        'base_url' => env('SPORTMONKS_BASE_URL', 'https://api.sportmonks.com/v3/football'),
+        'timezone' => env('SPORTMONKS_TIMEZONE', 'UTC'),
+        'max_pages' => (int) env('SPORTMONKS_MAX_PAGES', 15),
+        'per_page' => (int) env('SPORTMONKS_PER_PAGE', 100),
+    ],
+
     'webhook_hmac_secret' => env('BETBRIDGE_WEBHOOK_HMAC_SECRET', ''),
     'frontend_url' => env('FRONTEND_URL', 'https://swapmyslip.app'),
 

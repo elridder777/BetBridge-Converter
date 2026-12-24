@@ -189,6 +189,9 @@ export function Footer({ onNavigate, supportConfig, socialConfig, siteConfig }: 
             <button type="button" onClick={() => onNavigate('safe-bets')} className="hover:text-[#EFF4F6] transition-colors">
               Safe Bets
             </button>
+            <button type="button" onClick={() => onNavigate('livescore')} className="hover:text-[#EFF4F6] transition-colors">
+              Livescore
+            </button>
             <button type="button" onClick={() => onNavigate('optimiser')} className="hover:text-[#EFF4F6] transition-colors">
               Optimiser
             </button>

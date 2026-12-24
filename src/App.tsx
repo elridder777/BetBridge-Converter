@@ -38,6 +38,7 @@ import { ConverterWorkspace } from './components/ConverterWorkspace';
 import { SafeBetsView } from './components/SafeBetsView';
 import { SlipOptimiserView } from './components/SlipOptimiserView';
 import { PredictionsView } from './components/PredictionsView';
+import { LivescoreView } from './components/LivescoreView';
 import { OddsArbView } from './components/OddsArbView';
 import { BankrollView } from './components/BankrollView';
 import { PricingView } from './components/PricingView';
@@ -715,6 +716,8 @@ export default function App() {
             onAddToOptimiser={handleAddPredictionToOptimiser}
           />
         )}
+
+        {activeRoute === 'livescore' && <LivescoreView />}
 
         {activeRoute === 'odds-arb' && <OddsArbView currency={user.currency} />}
 

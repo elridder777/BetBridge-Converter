@@ -19,6 +19,27 @@ import {
   type UsageSnapshot,
 } from './src/utils/relayApi.ts';
 import {
+  buildDailyLivescores,
+  buildPreviewFixtureDetail,
+  filterLivescores,
+  resolveDateOffset,
+} from './src/utils/livescores.ts';
+import {
+  buildAvailableDates,
+  buildLeagueSummaries,
+  computeStatusCounts,
+  fetchAllDailyFixturesFromSportMonks,
+  fetchFixtureDetailFromSportMonks,
+  fetchH2HFromSportMonks,
+  fetchInplayFromSportMonks,
+  fetchStandingsFromSportMonks,
+  getSportMonksConfig,
+  isValidNumericId,
+  mergeInplayIntoDaily,
+  resolveIsoDate,
+} from './src/utils/sportmonks.ts';
+import type { DailyLivescoreResponse, LivescoreFixtureDetail } from './src/types.ts';
+import {
   convertSlipWithTranslator,
   normalizeTeamName,
   translateSelections,
@@ -661,6 +682,301 @@ app.get('/api/v1/odds/stream', (req, res) => {
   }, 15_000);
 
   req.on('close', () => {
+    clearInterval(interval);
+    clearInterval(heartbeat);
+  });
+});
+
+// 10. SportMonks Football API v3 Livescores & Full Daily Fixtures Engine
+// Uses process.env.SPORTMONKS_API_TOKEN strictly server-side; falls back cleanly
+// to the enriched preview schema until a token is added in Secrets.
+let livescoreTickSeq = 0;
+
+interface CacheEntry<T> {
+  expiresAt: number;
+  value: T;
+}
+
+const smDailyCache = new Map<string, CacheEntry<DailyLivescoreResponse>>();
+const smDetailCache = new Map<string, CacheEntry<LivescoreFixtureDetail>>();
+const smStandingsCache = new Map<string, CacheEntry<unknown[]>>();
+const smH2HCache = new Map<string, CacheEntry<unknown[]>>();
+
+function pruneCache<T>(map: Map<string, CacheEntry<T>>, maxSize = 60): void {
+  const now = Date.now();
+  for (const [k, v] of map.entries()) {
+    if (now > v.expiresAt) map.delete(k);
+  }
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (!oldest) break;
+    map.delete(oldest);
+  }
+}
+
+async function getDailyLivescoresSnapshot(dateParam: string): Promise<DailyLivescoreResponse> {
+  const cfg = getSportMonksConfig();
+  const dateIso = resolveIsoDate(dateParam);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isToday = dateIso === todayIso;
+  const dateOffset = resolveDateOffset(dateIso);
+
+  if (!cfg.token) {
+    return buildDailyLivescores(dateIso, isToday ? livescoreTickSeq : 0);
+  }
+
+  const cached = smDailyCache.get(dateIso);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.value;
+  }
+
+  try {
+    const { matches, totalPagesFetched } = await fetchAllDailyFixturesFromSportMonks(dateIso, cfg);
+    let finalMatches = matches;
+    if (isToday) {
+      try {
+        const inplay = await fetchInplayFromSportMonks(cfg);
+        finalMatches = mergeInplayIntoDaily(matches, inplay);
+      } catch {
+        // Keep full daily fixture slate even if inplay endpoint briefly rate-limits
+      }
+    }
+
+    const displayDate = new Date(`${dateIso}T00:00:00Z`).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+    const dateLabel = isToday ? 'Today' : dateOffset === -1 ? 'Yesterday' : dateOffset === 1 ? 'Tomorrow' : displayDate;
+    const leagueMeta = buildLeagueSummaries(finalMatches);
+
+    const payload: DailyLivescoreResponse = {
+      provider: 'sportmonks',
+      configured: true,
+      dateOffset,
+      dateIso,
+      dateLabel,
+      displayDate,
+      timezone: cfg.timezone,
+      totalPagesFetched,
+      tick: isToday ? livescoreTickSeq : 0,
+      updatedAt: new Date().toISOString(),
+      availableDates: buildAvailableDates(),
+      counts: computeStatusCounts(finalMatches),
+      leagues: leagueMeta.map((l) => l.name),
+      leagueMeta,
+      matches: finalMatches,
+    };
+
+    pruneCache(smDailyCache, 30);
+    smDailyCache.set(dateIso, {
+      value: payload,
+      expiresAt: Date.now() + (isToday ? 15_000 : 10 * 60_000),
+    });
+    return payload;
+  } catch (err) {
+    console.error('[SportMonks] Daily fetch error:', err instanceof Error ? err.message : err);
+    // Serve stale cached live response if available, otherwise fall back gracefully
+    if (cached) return cached.value;
+    return {
+      ...buildDailyLivescores(dateIso, isToday ? livescoreTickSeq : 0),
+      configured: true,
+    };
+  }
+}
+
+// GET /api/v1/livescores/status (non-secret provider status)
+app.get('/api/v1/livescores/status', (_req, res) => {
+  const cfg = getSportMonksConfig();
+  res.json({
+    message: 'success',
+    data: {
+      provider: cfg.token ? 'sportmonks' : 'preview',
+      configured: Boolean(cfg.token),
+      baseUrl: cfg.baseUrl,
+      timezone: cfg.timezone,
+      maxDailyPages: cfg.maxPages,
+      perPage: cfg.perPage,
+      features: ['daily_fixtures', 'inplay_sse', 'match_stats', 'lineups', 'h2h', 'standings', 'odds_comparison'],
+    },
+  });
+});
+
+// GET /api/v1/livescores?date=yesterday|today|tomorrow|YYYY-MM-DD&status=...&league=...&q=...
+app.get('/api/v1/livescores', async (req, res) => {
+  const dateParam = typeof req.query.date === 'string' ? req.query.date : 'today';
+  const statusParam = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : 'ALL';
+  const leagueParam = typeof req.query.league === 'string' ? req.query.league : 'ALL';
+  const queryParam = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
+  const snapshot = await getDailyLivescoresSnapshot(dateParam);
+
+  const validStatuses = new Set(['ALL', 'LIVE', 'HT', 'FT', 'SCHEDULED', 'POSTPONED', 'CANCELLED']);
+  const status = (validStatuses.has(statusParam) ? statusParam : 'ALL') as
+    | 'ALL'
+    | 'LIVE'
+    | 'HT'
+    | 'FT'
+    | 'SCHEDULED'
+    | 'POSTPONED'
+    | 'CANCELLED';
+
+  const filtered = filterLivescores(snapshot.matches, {
+    status,
+    league: leagueParam,
+    query: queryParam,
+  });
+
+  res.json({
+    message: 'success',
+    data: {
+      ...snapshot,
+      matches: filtered,
+    },
+  });
+});
+
+// GET /api/v1/livescores/fixtures/:fixtureId (Match Center: events, stats, lineups, odds, H2H, standings)
+app.get('/api/v1/livescores/fixtures/:fixtureId', async (req, res) => {
+  const rawId = String(req.params.fixtureId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(rawId)) {
+    res.status(422).json({ message: 'error', error: 'Invalid fixture identifier.' });
+    return;
+  }
+
+  const numericId = rawId.replace(/^sm-/, '');
+  const cfg = getSportMonksConfig();
+
+  if (cfg.token && isValidNumericId(numericId)) {
+    const cached = smDetailCache.get(numericId);
+    if (cached && Date.now() < cached.expiresAt) {
+      res.json({ message: 'success', data: cached.value });
+      return;
+    }
+    try {
+      const detail = await fetchFixtureDetailFromSportMonks(numericId, cfg);
+      pruneCache(smDetailCache, 80);
+      smDetailCache.set(numericId, { value: detail, expiresAt: Date.now() + 60_000 });
+      res.json({ message: 'success', data: detail });
+      return;
+    } catch (err) {
+      console.error('[SportMonks] Fixture detail error:', err instanceof Error ? err.message : err);
+      if (cached) {
+        res.json({ message: 'success', data: cached.value });
+        return;
+      }
+      res.status(502).json({ message: 'error', error: 'Unable to fetch fixture details from SportMonks.' });
+      return;
+    }
+  }
+
+  const preview = buildPreviewFixtureDetail(rawId, livescoreTickSeq);
+  if (!preview) {
+    res.status(404).json({ message: 'error', error: 'Match not found.' });
+    return;
+  }
+  res.json({ message: 'success', data: preview });
+});
+
+// GET /api/v1/livescores/standings/:seasonId
+app.get('/api/v1/livescores/standings/:seasonId', async (req, res) => {
+  const seasonId = String(req.params.seasonId || '').trim();
+  if (!isValidNumericId(seasonId)) {
+    res.status(422).json({ message: 'error', error: 'Invalid season ID.' });
+    return;
+  }
+  const cfg = getSportMonksConfig();
+  if (!cfg.token) {
+    res.status(503).json({ message: 'error', error: 'SPORTMONKS_API_TOKEN is not configured.' });
+    return;
+  }
+  const cached = smStandingsCache.get(seasonId);
+  if (cached && Date.now() < cached.expiresAt) {
+    res.json({ message: 'success', data: cached.value });
+    return;
+  }
+  try {
+    const rows = await fetchStandingsFromSportMonks(seasonId, cfg);
+    pruneCache(smStandingsCache, 40);
+    smStandingsCache.set(seasonId, { value: rows, expiresAt: Date.now() + 5 * 60_000 });
+    res.json({ message: 'success', data: rows });
+  } catch {
+    res.status(502).json({ message: 'error', error: 'Unable to load standings from SportMonks.' });
+  }
+});
+
+// GET /api/v1/livescores/h2h/:homeTeamId/:awayTeamId
+app.get('/api/v1/livescores/h2h/:homeTeamId/:awayTeamId', async (req, res) => {
+  const homeTeamId = String(req.params.homeTeamId || '').trim();
+  const awayTeamId = String(req.params.awayTeamId || '').trim();
+  if (!isValidNumericId(homeTeamId) || !isValidNumericId(awayTeamId)) {
+    res.status(422).json({ message: 'error', error: 'Invalid team IDs.' });
+    return;
+  }
+  const cfg = getSportMonksConfig();
+  if (!cfg.token) {
+    res.status(503).json({ message: 'error', error: 'SPORTMONKS_API_TOKEN is not configured.' });
+    return;
+  }
+  const key = `${homeTeamId}:${awayTeamId}`;
+  const cached = smH2HCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) {
+    res.json({ message: 'success', data: cached.value });
+    return;
+  }
+  try {
+    const rows = await fetchH2HFromSportMonks(homeTeamId, awayTeamId, cfg);
+    pruneCache(smH2HCache, 60);
+    smH2HCache.set(key, { value: rows, expiresAt: Date.now() + 5 * 60_000 });
+    res.json({ message: 'success', data: rows });
+  } catch {
+    res.status(502).json({ message: 'error', error: 'Unable to load head-to-head history from SportMonks.' });
+  }
+});
+
+// 11. GET /api/v1/livescores/stream?date=today (Real-time SSE stream)
+app.get('/api/v1/livescores/stream', (req, res) => {
+  const dateParam = typeof req.query.date === 'string' ? req.query.date : 'today';
+  const dateIso = resolveIsoDate(dateParam);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isToday = dateIso === todayIso;
+  const cfg = getSportMonksConfig();
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let closed = false;
+  let inFlight = false;
+
+  const emitScores = async () => {
+    if (closed || inFlight) return;
+    inFlight = true;
+    try {
+      const payload = await getDailyLivescoresSnapshot(dateIso);
+      if (!closed) {
+        res.write(`event: scores\ndata: ${JSON.stringify(payload)}\n\n`);
+      }
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  void emitScores();
+  const intervalMs = cfg.token ? 10_000 : 4_000;
+  const interval = setInterval(() => {
+    if (isToday && !cfg.token) {
+      livescoreTickSeq = (livescoreTickSeq + 1) % 24;
+    }
+    void emitScores();
+  }, intervalMs);
+  const heartbeat = setInterval(() => {
+    if (!closed) res.write(': keepalive\n\n');
+  }, 15_000);
+
+  req.on('close', () => {
+    closed = true;
     clearInterval(interval);
     clearInterval(heartbeat);
   });

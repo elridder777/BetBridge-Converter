@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ApiKeyController;
 use App\Http\Controllers\Api\V1\BankrollController;
 use App\Http\Controllers\Api\V1\ConversionController;
 use App\Http\Controllers\Api\V1\IntelligenceController;
+use App\Http\Controllers\Api\V1\LivescoreController;
 use App\Http\Controllers\Api\V1\MergeController;
 use App\Http\Controllers\Api\V1\OcrController;
 use App\Http\Controllers\Api\V1\PublicConfigController;
@@ -32,6 +33,14 @@ Route::prefix('v1')->group(function () {
     Route::post('/ocr', [RelayApiController::class, 'ocr']);
     Route::get('/odds', [RelayApiController::class, 'odds']);
     Route::get('/odds/stream', [RelayApiController::class, 'streamOdds']);
+
+    // Daily Livescores & Match Center (SportMonks Football API v3 + SSE stream)
+    Route::get('/livescores/status', [LivescoreController::class, 'status']);
+    Route::get('/livescores', [LivescoreController::class, 'index']);
+    Route::get('/livescores/fixtures/{fixtureId}', [LivescoreController::class, 'fixtureDetail']);
+    Route::get('/livescores/standings/{seasonId}', [LivescoreController::class, 'standings']);
+    Route::get('/livescores/h2h/{homeTeamId}/{awayTeamId}', [LivescoreController::class, 'headToHead']);
+    Route::get('/livescores/stream', [LivescoreController::class, 'stream']);
 
     // Web Admin Auth endpoints (public login / one-time first-run setup)
     Route::get('/admin/status', [AdminAuthController::class, 'status']);
